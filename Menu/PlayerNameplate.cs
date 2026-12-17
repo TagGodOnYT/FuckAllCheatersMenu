@@ -10,6 +10,9 @@ namespace FuckAllCheatersMenu
         private readonly Canvas _canvas;
         private readonly Text _name;
         private readonly Text _tag;
+        private readonly Text _stats;
+        private readonly GameObject _statsBackground;
+        private float _nextStatsUpdate;
         private readonly GameObject _tagBackground;
 
         public PlayerNameplate(Font font)
@@ -19,22 +22,27 @@ namespace FuckAllCheatersMenu
             _root.transform.localScale = Vector3.one * 0.001f;
             _canvas = _root.GetComponent<Canvas>();
             _canvas.renderMode = RenderMode.WorldSpace;
-            ((RectTransform)_root.transform).sizeDelta = new Vector2(290f, 100f);
+            ((RectTransform)_root.transform).sizeDelta = new Vector2(310f, 126f);
 
-            var header = AddImage(_root.transform, "Name Background", new Vector2(0f, 17f),
-                new Vector2(280f, 42f), new Color32(19, 25, 39, 235));
-            AddImage(header.transform, "Accent", new Vector2(-136f, 0f),
-                new Vector2(5f, 42f), new Color32(78, 188, 240, 255));
-            _name = AddText(header.transform, font, 22, new Vector2(264f, 38f), Color.white);
+            var header = AddImage(_root.transform, "Name Background", new Vector2(0f, 41f),
+                new Vector2(300f, 40f), new Color32(19, 25, 39, 235));
+            AddImage(header.transform, "Accent", new Vector2(-146f, 0f),
+                new Vector2(5f, 40f), new Color32(78, 188, 240, 255));
+            _name = AddText(header.transform, font, 22, new Vector2(284f, 36f), Color.white);
 
-            _tagBackground = AddImage(_root.transform, "Report Background", new Vector2(0f, -24f),
-                new Vector2(280f, 42f), new Color32(87, 55, 14, 240));
-            _tag = AddText(_tagBackground.transform, font, 15, new Vector2(264f, 40f),
+            _statsBackground = AddImage(_root.transform, "Stats Background", new Vector2(0f, 5f),
+                new Vector2(300f, 30f), new Color32(27, 36, 49, 235));
+            _stats = AddText(_statsBackground.transform, font, 14, new Vector2(288f, 28f),
+                new Color32(183, 222, 242, 255));
+
+            _tagBackground = AddImage(_root.transform, "Report Background", new Vector2(0f, -32f),
+                new Vector2(300f, 42f), new Color32(87, 55, 14, 240));
+            _tag = AddText(_tagBackground.transform, font, 15, new Vector2(284f, 40f),
                 new Color32(255, 219, 145, 255));
             _tagBackground.SetActive(false);
         }
 
-        public void Update(Vector3 position, Camera camera, string nickname, AntiCheatMonitor.ReportInfo? report)
+        public void Update(Vector3 position, Camera camera, string nickname, AntiCheatMonitor.ReportInfo? report, bool showStats, PlayerStatsReadonly stats)
         {
             _canvas.worldCamera = camera;
             Vector3 forward = position - camera.transform.position;
@@ -51,7 +59,24 @@ namespace FuckAllCheatersMenu
                 _name.text = nickname;
             }
 
+            _statsBackground.SetActive(showStats);
+            if (showStats && (Time.unscaledTime >= _nextStatsUpdate || string.IsNullOrEmpty(_stats.text)))
+            {
+                _nextStatsUpdate = Time.unscaledTime + 0.25f;
+                bool available = stats.FPS > 0 || stats.TargetFPS > 0 || stats.Ping > 0;
+                string fps = stats.FPS > 0 ? stats.FPS.ToString() : "N/A";
+                string target = stats.TargetFPS > 0 ? stats.TargetFPS.ToString() : "N/A";
+                string ping = available && stats.Ping >= 0 ? $"{stats.Ping} ms" : "N/A";
+                string value = $"FPS {fps}  |  Target {target}  |  Ping {ping}";
+                if (_stats.text != value)
+                {
+                    _stats.text = value;
+                }
+            }
+
             _tagBackground.SetActive(report != null);
+            _tagBackground.GetComponent<RectTransform>().anchoredPosition =
+                new Vector2(0f, showStats ? -32f : -3f);
 
             if (report != null)
             {
