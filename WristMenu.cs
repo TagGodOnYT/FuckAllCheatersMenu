@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.XR;
@@ -12,8 +13,10 @@ namespace FuckAllCheatersMenu
         private readonly GameObject _root;
         private readonly Transform _pointer;
         private readonly Canvas _canvas;
-        private readonly Material _material;
-        private readonly MaterialPropertyBlock _properties = new MaterialPropertyBlock();
+        private readonly Dictionary<Color, Material> _palette = new Dictionary<Color, Material>();
+        private readonly Renderer _bodyRenderer;
+        private readonly Action<string> _log;
+        private Shader? _shader;
         private readonly Vector3 _mountOffset;
         private readonly Quaternion _mountRotation;
         private readonly Text _status;
@@ -32,8 +35,9 @@ namespace FuckAllCheatersMenu
 
         public bool IsAlive => _root != null;
 
-        public WristMenu(Action logTest, Vector3 mountOffset, Vector3 mountEuler)
+        public WristMenu(Action logTest, Vector3 mountOffset, Vector3 mountEuler, Action<string> log)
         {
+            _log = log;
             _mountOffset = mountOffset;
             // The panel face points along the hand's +X axis; its top points along +Z.
             _mountRotation = Quaternion.LookRotation(Vector3.left, Vector3.forward)
@@ -42,12 +46,8 @@ namespace FuckAllCheatersMenu
             _root = new GameObject("FACM Physical Menu");
             _root.SetActive(false);
 
-            var shader = Shader.Find("Unlit/Color") ?? Shader.Find("Standard")
-                ?? Shader.Find("GorillaTag/UberShader");
-            _material = new Material(shader);
-
-            CreateCube("Body", new Vector3(0f, 0f, 0.007f),
-                new Vector3(0.222f, 0.282f, 0.014f), BodyColor);
+            _bodyRenderer = CreateCube("Body", new Vector3(0f, 0f, 0.007f),
+                new Vector3(0.222f, 0.282f, 0.014f)).GetComponent<Renderer>();
 
             var labelObject = new GameObject("Labels", typeof(RectTransform), typeof(Canvas));
             labelObject.transform.SetParent(_root.transform, false);
@@ -79,9 +79,6 @@ namespace FuckAllCheatersMenu
             pointer.transform.SetParent(_root.transform, false);
             pointer.transform.localScale = Vector3.one * (PointerRadius * 2f);
             pointer.GetComponent<Collider>().enabled = false;
-            var pointerRenderer = pointer.GetComponent<Renderer>();
-            pointerRenderer.sharedMaterial = _material;
-            Paint(pointerRenderer, Color.white);
             _pointer = pointer.transform;
             pointer.SetActive(false);
         }
@@ -126,6 +123,11 @@ namespace FuckAllCheatersMenu
                 panel.localPosition = _mountOffset;
                 panel.localRotation = _mountRotation;
                 panel.localScale = Vector3.one;
+            }
+
+            if (_shader == null)
+            {
+                InitializeMaterials();
             }
 
             _canvas.worldCamera = Camera.main;
@@ -245,13 +247,13 @@ namespace FuckAllCheatersMenu
         {
             var cap = CreateCube(label + " Button",
                 new Vector3(0f, y * 0.001f, -0.014f),
-                new Vector3(0.198f, 0.037f, 0.028f), ButtonColor);
+                new Vector3(0.198f, 0.037f, 0.028f));
             var text = AddText(label, y, 17, font);
             text.color = Color.black;
             return new PhysicalButton(cap, text, action);
         }
 
-        private GameObject CreateCube(string name, Vector3 position, Vector3 size, Color color)
+        private GameObject CreateCube(string name, Vector3 position, Vector3 size)
         {
             var cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
             cube.name = name;
@@ -263,8 +265,9 @@ namespace FuckAllCheatersMenu
             // collide with locomotion or any other game object.
             cube.GetComponent<BoxCollider>().enabled = false;
             var renderer = cube.GetComponent<Renderer>();
-            renderer.sharedMaterial = _material;
-            Paint(renderer, color);
+            renderer.enabled = true;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
             return cube;
         }
 
@@ -287,12 +290,82 @@ namespace FuckAllCheatersMenu
             return text;
         }
 
+        private void InitializeMaterials()
+        {
+            // Select a shader only after the game's scene and renderer are loaded.
+            foreach (string name in new[] { "GorillaTag/UberShader", "Universal Render Pipeline/Unlit", "Universal Render Pipeline/Lit" })
+            {
+                Shader candidate = Shader.Find(name);
+
+                if (candidate != null && candidate.isSupported)
+                {
+                    _shader = candidate;
+                    break;
+                }
+            }
+
+            if (_shader == null)
+            {
+                throw new InvalidOperationException("FACM could not find a supported URP mesh shader.");
+            }
+
+            Paint(_bodyRenderer, BodyColor);
+            Paint(_pointer.GetComponent<Renderer>(), Color.white);
+
+            for (int i = 0; i < _buttons.Length; i++)
+            {
+                Paint(_buttons[i].Renderer, i == 1 ? (_showFps ? ActiveColor : PressedColor) : ButtonColor);
+            }
+
+            var mesh = _bodyRenderer.GetComponent<MeshFilter>().sharedMesh;
+            _log($"FACM mesh shader: {_shader.name}; supported={_shader.isSupported}; body mesh vertices={mesh.vertexCount}; renderer enabled={_bodyRenderer.enabled}; layer={_bodyRenderer.gameObject.layer}");
+        }
+
         private void Paint(Renderer renderer, Color color)
         {
-            _properties.Clear();
-            _properties.SetColor("_Color", color);
-            _properties.SetColor("_BaseColor", color);
-            renderer.SetPropertyBlock(_properties);
+            if (!_palette.TryGetValue(color, out Material material))
+            {
+                material = new Material(_shader);
+                material.name = "FACM Solid " + ColorUtility.ToHtmlStringRGBA(color);
+
+                if (material.HasProperty("_BaseColor"))
+                {
+                    material.SetColor("_BaseColor", color);
+                }
+
+                if (material.HasProperty("_Color"))
+                {
+                    material.SetColor("_Color", color);
+                }
+
+                if (material.HasProperty("_BaseMap"))
+                {
+                    material.SetTexture("_BaseMap", Texture2D.whiteTexture);
+                }
+
+                if (material.HasProperty("_MainTex"))
+                {
+                    material.SetTexture("_MainTex", Texture2D.whiteTexture);
+                }
+
+                // Keep these local menu meshes opaque.
+                if (material.HasProperty("_ColorSource"))
+                {
+                    material.SetFloat("_ColorSource", 0f);
+                }
+
+                if (material.HasProperty("_TransparencyMode"))
+                {
+                    material.SetFloat("_TransparencyMode", 0f);
+                }
+
+                _palette.Add(color, material);
+            }
+
+            if (renderer.sharedMaterial != material)
+            {
+                renderer.sharedMaterial = material;
+            }
         }
 
         public void Dispose()
@@ -302,10 +375,12 @@ namespace FuckAllCheatersMenu
                 UnityEngine.Object.Destroy(_root);
             }
 
-            if (_material != null)
+            foreach (Material material in _palette.Values)
             {
-                UnityEngine.Object.Destroy(_material);
+                UnityEngine.Object.Destroy(material);
             }
+
+            _palette.Clear();
         }
 
         private sealed class PhysicalButton
