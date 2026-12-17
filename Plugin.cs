@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace FuckAllCheatersMenu
 {
-    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.7.7")]
+    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.7.8")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private WristMenu? _menu;
@@ -47,7 +47,7 @@ namespace FuckAllCheatersMenu
             CreateMenu();
             _watchdog = new HangWatchdog(Path.Combine(Paths.BepInExRootPath, "FACM-Hang.log"),
                 message => Logger.LogInfo(message));
-            Logger.LogInfo("Wrist menu initialized. Click the left thumbstick to toggle.");
+            Logger.LogInfo("Wrist menu initialized. Use left stick/trackpad click, hold left grip+trigger, or press F8.");
         }
 
         private void LateUpdate()

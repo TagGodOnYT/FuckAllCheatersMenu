@@ -34,7 +34,7 @@ namespace FuckAllCheatersMenu
         private int _page;
         private int PageCount => Math.Max(1, (Entries.Count + PageSize - 1) / PageSize);
         private bool _open;
-        private bool _leftWasPressed;
+        private readonly MenuOpenInput _openInput;
         private bool _touchReady;
         private float _openedAt;
         private float _nextPressAt;
@@ -49,6 +49,7 @@ namespace FuckAllCheatersMenu
         public WristMenu(ModuleManager modules, LocalDiagnostics diagnostics, LocalMenuSettings settings, Vector3 mountOffset, Vector3 mountEuler, Action<string> log)
         {
             _log = log;
+            _openInput = new MenuOpenInput(log);
             _modules = modules;
             _diagnostics = diagnostics;
             _settings = settings;
@@ -102,17 +103,12 @@ namespace FuckAllCheatersMenu
 
         public void Tick()
         {
-            var left = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
             var right = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
 
-            bool leftPressed = left.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out bool l) && l;
-
-            if (leftPressed && !_leftWasPressed)
+            if (_openInput.ConsumeToggle())
             {
                 SetOpen(!_open);
             }
-
-            _leftWasPressed = leftPressed;
             if (!_open)
             {
                 return;
