@@ -65,9 +65,28 @@ namespace FuckAllCheatersMenu
             // UI/Default has configurable stencil and ColorMask in the player build.
             // No Unity Editor or external compiled shader bundle required.
             Shader shader = Shader.Find("UI/Default");
-            if (shader == null || !shader.isSupported ||
-                !shader.HasProperty("_Stencil") || !shader.HasProperty("_StencilComp") ||
-                !shader.HasProperty("_StencilOp") || !shader.HasProperty("_ColorMask"))
+            if (shader == null || !shader.isSupported)
+            {
+                return null;
+            }
+
+            // Shader.HasProperty does not exist in Unity. Material.HasProperty does.
+            // Use a temporary material to validate this runtime shader's properties.
+            var probe = new Material(shader);
+            bool compatible;
+            try
+            {
+                compatible = probe.HasProperty("_Stencil") &&
+                    probe.HasProperty("_StencilComp") &&
+                    probe.HasProperty("_StencilOp") &&
+                    probe.HasProperty("_ColorMask");
+            }
+            finally
+            {
+                UnityEngine.Object.Destroy(probe);
+            }
+
+            if (!compatible)
             {
                 return null;
             }
