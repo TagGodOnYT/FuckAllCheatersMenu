@@ -72,7 +72,7 @@ namespace FuckAllCheatersMenu
         }
 
         public void Update(Vector3 position, Camera camera, string nickname,
-            AntiCheatMonitor.ReportInfo? report, bool showStats, PlayerStatsReadonly stats, float deltaTime)
+            AntiCheatMonitor.ReportInfo? report, bool refreshReport, bool showStats, PlayerStatsReadonly stats, float deltaTime)
         {
             _canvas.worldCamera = camera;
             Vector3 forward = position - camera.transform.position;
@@ -93,7 +93,7 @@ namespace FuckAllCheatersMenu
 
             SetText(_name, nickname);
 
-            bool hasReport = report != null;
+            bool hasReport = refreshReport ? report != null : _showReport;
             if (!_layoutReady || _showStats != showStats || _showReport != hasReport)
             {
                 ApplyLayout(showStats, hasReport);
@@ -111,7 +111,7 @@ namespace FuckAllCheatersMenu
                 SetMetric(_hz, "N/A", Muted);
             }
 
-            if (report != null)
+            if (refreshReport && report != null)
             {
                 SetText(_reportTitle, "AC REPORT OBSERVED  ×" + report.Count + "  ·  UNVERIFIED");
                 SetText(_reportReason, report.LatestReason);

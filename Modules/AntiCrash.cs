@@ -33,6 +33,7 @@ namespace FuckAllCheatersMenu
             Install("GorillaNetworkTransform", "ReadDataPUN");
 
             InstallAdditional();
+            InstallAudioMemoryGuards();
             _log($"AntiCrash: {_installed.Count} defensive guards installed (always on).");
             if (_installed.Count == 0)
             {
@@ -188,6 +189,10 @@ namespace FuckAllCheatersMenu
             }
 
             _installed.Clear();
+            lock (_clipLock)
+            {
+                _voiceClips.Clear();
+            }
             if (_instance == this)
             {
                 _instance = null;

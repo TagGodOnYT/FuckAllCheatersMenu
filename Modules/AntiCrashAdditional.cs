@@ -39,23 +39,6 @@ namespace FuckAllCheatersMenu
                 HasObjectPayload, nameof(ValidateVoiceEnvelope));
             InstallGuard("Photon.Voice.LoadBalancingTransport2", "onVoiceFrameEvent",
                 HasObjectPayload, nameof(ValidateVoiceFrame));
-            InstallGuard("Photon.Voice.VoiceClient", "onVoiceInfo", method =>
-            {
-                if (method.ReturnType != typeof(void))
-                {
-                    return false;
-                }
-
-                foreach (var p in method.GetParameters())
-                {
-                    if (p.ParameterType.FullName == "Photon.Voice.VoiceInfo")
-                    {
-                        return true;
-                    }
-                }
-
-                return false;
-            }, nameof(ValidateVoiceInfo));
 
             try
             {
@@ -238,64 +221,6 @@ namespace FuckAllCheatersMenu
         {
             return buffer != null && offset >= 0 && count >= 4 && count <= 4096 &&
                 count <= buffer.Length && offset <= buffer.Length - count;
-        }
-
-        private static bool ValidateVoiceInfo(object[] __args, MethodBase __originalMethod)
-        {
-            // VoiceInfo lives in the voice assembly; isolate optional dependencies.
-            // If the runtime layout changes, do not guess or reject legal metadata.
-            try
-            {
-                foreach (object info in __args)
-                {
-                    if (info == null || info.GetType().FullName != "Photon.Voice.VoiceInfo")
-                    {
-                        continue;
-                    }
-
-                    if (ReadMember(info, "Codec")?.ToString() != "AudioOpus")
-                    {
-                        return true;
-                    }
-
-                    if (ReadMember(info, "SamplingRate") is not int rate ||
-                        ReadMember(info, "Channels") is not int channels ||
-                        ReadMember(info, "Bitrate") is not int bitrate ||
-                        ReadMember(info, "FrameDurationUs") is not int duration)
-                    {
-                        return true;
-                    }
-
-                    bool validRate = rate == 8000 || rate == 12000 || rate == 16000 ||
-                        rate == 24000 || rate == 48000;
-                    bool validDuration = duration == 2500 || duration == 5000 ||
-                        duration == 10000 || duration == 20000 || duration == 40000 || duration == 60000;
-                    if (!validRate || !validDuration || channels < 1 || channels > 2 ||
-                        bitrate <= 0 || bitrate > 512000)
-                    {
-                        return Reject(__originalMethod, "unsupported Opus metadata");
-                    }
-                }
-            }
-            catch (Exception)
-            {
-                // Missing/incompatible metadata members are a version mismatch.
-            }
-
-            return true;
-        }
-
-        private static object? ReadMember(object instance, string name)
-        {
-            Type type = instance.GetType();
-            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
-            PropertyInfo? property = type.GetProperty(name, flags);
-            if (property != null)
-            {
-                return property.GetValue(instance);
-            }
-
-            return type.GetField(name, flags)?.GetValue(instance);
         }
 
         private static Exception? RecoverVoiceDecode(Exception? __exception, ref float[] __result,

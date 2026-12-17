@@ -14,6 +14,7 @@ namespace FuckAllCheatersMenu
         private Font? _font;
         private PlayerNameplate.Artwork? _artwork;
         private const float MaxDistance = 60f;
+        private float _nextReportRefresh;
         public bool Enabled { get; private set; } = true;
         public bool ShowStats { get; private set; } = true;
 
@@ -56,6 +57,11 @@ namespace FuckAllCheatersMenu
             }
 
             _seen.Clear();
+            bool refreshReports = Time.unscaledTime >= _nextReportRefresh;
+            if (refreshReports)
+            {
+                _nextReportRefresh = Time.unscaledTime + 1f;
+            }
 
             foreach (RigContainer container in VRRigCache.ActiveRigContainers)
             {
@@ -88,17 +94,20 @@ namespace FuckAllCheatersMenu
 
                 _seen.Add(rig);
 
+                bool refreshPlayerReport = refreshReports;
                 if (!_plates.TryGetValue(rig, out var plate))
                 {
                     _artwork ??= new PlayerNameplate.Artwork();
                     plate = new PlayerNameplate(_font, _artwork);
                     _plates.Add(rig, plate);
+                    refreshPlayerReport = true;
                 }
 
                 // World-space UI uses normal scene depth testing. Do not render
                 // hidden rigs or use an always-on-top shader.
                 string nickname = AntiCheatMonitor.Clean(owner.SanitizedNickName ?? owner.NickName ?? "Player", 32);
-                plate.Update(position, camera, nickname, _monitor.GetReport(owner.UserId), ShowStats, container.PlayerStats, deltaTime);
+                var report = refreshPlayerReport ? _monitor.GetReport(owner.UserId) : null;
+                plate.Update(position, camera, nickname, report, refreshPlayerReport, ShowStats, container.PlayerStats, deltaTime);
             }
 
             _remove.Clear();
@@ -137,6 +146,7 @@ namespace FuckAllCheatersMenu
             _remove.Clear();
             _artwork?.Dispose();
             _artwork = null;
+            _nextReportRefresh = 0f;
         }
     }
 }

@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace FuckAllCheatersMenu
 {
-    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.7.0")]
+    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.7.1")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private WristMenu? _menu;
@@ -33,14 +33,15 @@ namespace FuckAllCheatersMenu
             _modules.AddModule(_settings);
             _reportMonitor = new AntiCheatMonitor(message => Logger.LogInfo(message));
             _nameplates = new PlayerNameplates(_reportMonitor);
-            _modules.AddModule(_nameplates);
             _modules.AddModule(_reportMonitor);
+            _modules.AddModule(_nameplates);
             CreateMenu();
             Logger.LogInfo("Wrist menu initialized. Click the left thumbstick to toggle.");
         }
 
         private void LateUpdate()
         {
+            _antiCrash?.TickMemoryPressure();
             _modules.Tick(Time.unscaledDeltaTime);
             if (_menu == null || !_menu.IsAlive)
             {
