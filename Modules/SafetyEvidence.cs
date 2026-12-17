@@ -124,7 +124,16 @@ namespace FuckAllCheatersMenu
             if (room != null && _movementChecks && Time.unscaledTime >= _nextMotionSample)
             {
                 _nextMotionSample = Time.unscaledTime + SampleInterval;
-                SampleRemoteMovement();
+                try
+                {
+                    SampleRemoteMovement();
+                }
+                catch (Exception)
+                {
+                    // A transient rig-cache update should not interrupt the
+                    // game's frame or the working anti-crash protection.
+                    _motion.Clear();
+                }
             }
 
             int processed = 0;
@@ -158,7 +167,15 @@ namespace FuckAllCheatersMenu
                 }
             }
 
-            _hud.Tick(deltaTime, _visualAlerts);
+            try
+            {
+                _hud.Tick(deltaTime, _visualAlerts);
+            }
+            catch (Exception)
+            {
+                // An optional notification visual must never stop gameplay.
+                _visualAlerts = false;
+            }
         }
 
         private void SampleRemoteMovement()
