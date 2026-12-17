@@ -10,6 +10,7 @@ namespace FuckAllCheatersMenu
     {
         private const float PointerRadius = 0.006f;
         private const float FingertipOffset = 0.012f;
+        private const float ButtonCooldown = 0.2f;
         private readonly GameObject _root;
         private readonly Transform _pointer;
         private readonly Canvas _canvas;
@@ -36,6 +37,7 @@ namespace FuckAllCheatersMenu
         private bool _leftWasPressed;
         private bool _touchReady;
         private float _openedAt;
+        private float _nextPressAt;
 
         private static readonly Color BodyColor = Color.black;
         private static readonly Color ButtonColor = Color.white;
@@ -202,7 +204,8 @@ namespace FuckAllCheatersMenu
                 _touchReady = true;
             }
 
-            if (Time.unscaledTime - _openedAt < 0.25f)
+            float now = Time.unscaledTime;
+            if (now - _openedAt < ButtonCooldown)
             {
                 return;
             }
@@ -212,6 +215,12 @@ namespace FuckAllCheatersMenu
             if (selected >= 0)
             {
                 _touchReady = false;
+                if (now < _nextPressAt)
+                {
+                    return;
+                }
+
+                _nextPressAt = now + ButtonCooldown;
                 if (right.isValid)
                 {
                     right.SendHapticImpulse(0, 0.18f, 0.04f);

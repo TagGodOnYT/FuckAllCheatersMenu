@@ -1,9 +1,10 @@
+using System.IO;
 using BepInEx;
 using UnityEngine;
 
 namespace FuckAllCheatersMenu
 {
-    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.7.1")]
+    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.7.2")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private WristMenu? _menu;
@@ -12,6 +13,7 @@ namespace FuckAllCheatersMenu
         private LocalMenuSettings _settings = null!;
         private AntiCheatMonitor? _reportMonitor;
         private AntiCrash? _antiCrash;
+        private HangWatchdog? _watchdog;
         private PlayerNameplates? _nameplates;
         private Vector3 _mountOffset;
         private Vector3 _mountEuler;
@@ -20,9 +22,9 @@ namespace FuckAllCheatersMenu
         {
             _antiCrash = new AntiCrash(message => Logger.LogInfo(message));
             _mountOffset = new Vector3(
-                Config.Bind("WristMount", "OffsetX", 0.095f, "Hand-local X offset in meters.").Value,
-                Config.Bind("WristMount", "OffsetY", 0.045f, "Hand-local Y offset in meters.").Value,
-                Config.Bind("WristMount", "OffsetZ", -0.065f, "Hand-local Z offset in meters.").Value);
+                Config.Bind("WristMount", "PivotX", 0.125f, "Wrist hover clearance along the panel normal in meters.").Value,
+                Config.Bind("WristMount", "PivotY", 0.025f, "Wrist pivot hand-local Y offset in meters.").Value,
+                Config.Bind("WristMount", "PivotZ", -0.125f, "Wrist pivot back toward the forearm in meters.").Value);
             _mountEuler = new Vector3(
                 Config.Bind("WristMount", "RotationX", 0f, "Additional panel-local X rotation in degrees.").Value,
                 Config.Bind("WristMount", "RotationY", 0f, "Additional panel-local Y rotation in degrees.").Value,
@@ -36,12 +38,16 @@ namespace FuckAllCheatersMenu
             _modules.AddModule(_reportMonitor);
             _modules.AddModule(_nameplates);
             CreateMenu();
+            _watchdog = new HangWatchdog(Path.Combine(Paths.BepInExRootPath, "FACM-Hang.log"),
+                message => Logger.LogInfo(message));
             Logger.LogInfo("Wrist menu initialized. Click the left thumbstick to toggle.");
         }
 
         private void LateUpdate()
         {
+            _watchdog?.Beat("FACM memory guard");
             _antiCrash?.TickMemoryPressure();
+            _watchdog?.Beat("FACM module updates");
             _modules.Tick(Time.unscaledDeltaTime);
             if (_menu == null || !_menu.IsAlive)
             {
@@ -49,7 +55,9 @@ namespace FuckAllCheatersMenu
                 CreateMenu();
             }
 
+            _watchdog?.Beat("FACM wrist menu");
             _menu?.Tick();
+            _watchdog?.Beat("Outside FACM LateUpdate");
         }
 
         private void CreateMenu()
@@ -59,6 +67,8 @@ namespace FuckAllCheatersMenu
 
         private void OnDestroy()
         {
+            _watchdog?.Dispose();
+            _watchdog = null;
             _menu?.Dispose();
             _menu = null;
             _nameplates?.Dispose();

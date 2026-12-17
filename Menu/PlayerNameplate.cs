@@ -72,7 +72,7 @@ namespace FuckAllCheatersMenu
         }
 
         public void Update(Vector3 position, Camera camera, string nickname,
-            AntiCheatMonitor.ReportInfo? report, bool refreshReport, bool showStats, PlayerStatsReadonly stats, float deltaTime)
+            AntiCheatMonitor.ReportInfo? report, bool refreshReport, bool showStats, PlayerStatsReadonly stats, float deltaTime, float depthRatio)
         {
             _canvas.worldCamera = camera;
             Vector3 forward = position - camera.transform.position;
@@ -88,8 +88,11 @@ namespace FuckAllCheatersMenu
                 ? Mathf.Lerp(_scale, desiredScale, 1f - Mathf.Exp(-12f * deltaTime))
                 : desiredScale;
             _positioned = true;
-            _root.transform.localScale = Vector3.one * _scale;
-            _root.transform.SetPositionAndRotation(position, Quaternion.LookRotation(forward, Vector3.up));
+            // Scale about the camera to preserve the original apparent position and size.
+            depthRatio = Mathf.Clamp01(depthRatio);
+            Vector3 renderPosition = Vector3.Lerp(camera.transform.position, position, depthRatio);
+            _root.transform.localScale = Vector3.one * (_scale * depthRatio);
+            _root.transform.SetPositionAndRotation(renderPosition, Quaternion.LookRotation(forward, Vector3.up));
 
             SetText(_name, nickname);
 

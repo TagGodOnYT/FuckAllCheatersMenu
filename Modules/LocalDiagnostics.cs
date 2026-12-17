@@ -27,11 +27,6 @@ namespace FuckAllCheatersMenu
                 _log(Fps > 0f ? $"Local FPS: {Fps:F0}" : "FPS unavailable");
                 manager.Status = "FPS logged";
             }));
-            manager.Register("Diagnostics", new MenuEntry("Test Log", () =>
-            {
-                _log("Local wrist menu test button pressed.");
-                manager.Status = "Test button pressed";
-            }));
         }
 
         public void Tick(float deltaTime)
