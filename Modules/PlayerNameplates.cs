@@ -14,6 +14,7 @@ namespace FuckAllCheatersMenu
         private Font? _font;
         private const float MaxDistance = 12f;
         public bool Enabled { get; private set; } = true;
+        public bool ShowStats { get; private set; } = true;
 
         public PlayerNameplates(AntiCheatMonitor monitor)
         {
@@ -31,6 +32,7 @@ namespace FuckAllCheatersMenu
                     Dispose();
                 }
             }, () => Enabled));
+            manager.Register("Player Inspector", new MenuEntry("Player Stats", () => ShowStats = !ShowStats, () => ShowStats));
         }
 
         public void Tick(float deltaTime)
@@ -54,8 +56,14 @@ namespace FuckAllCheatersMenu
 
             _seen.Clear();
 
-            foreach (VRRig rig in VRRigCache.ActiveRigs)
+            foreach (RigContainer container in VRRigCache.ActiveRigContainers)
             {
+                if (container == null || !container.Initialized)
+                {
+                    continue;
+                }
+
+                VRRig rig = container.Rig;
                 if (rig == null || rig.isLocal || !rig.gameObject.activeInHierarchy ||
                     rig.IsPlayerMeshHidden || rig.headMesh == null)
                 {
@@ -88,7 +96,7 @@ namespace FuckAllCheatersMenu
                 // World-space UI uses normal scene depth testing. Do not render
                 // hidden rigs or use an always-on-top shader.
                 string nickname = AntiCheatMonitor.Clean(owner.SanitizedNickName ?? owner.NickName ?? "Player", 32);
-                plate.Update(position, camera, nickname, _monitor.GetReport(owner.UserId));
+                plate.Update(position, camera, nickname, _monitor.GetReport(owner.UserId), ShowStats, container.PlayerStats);
             }
 
             _remove.Clear();
