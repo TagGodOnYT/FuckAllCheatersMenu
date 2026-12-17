@@ -67,7 +67,7 @@ namespace FuckAllCheatersMenu
                 string fps = stats.FPS > 0 ? stats.FPS.ToString() : "N/A";
                 string target = stats.TargetFPS > 0 ? stats.TargetFPS.ToString() : "N/A";
                 string ping = available && stats.Ping >= 0 ? $"{stats.Ping} ms" : "N/A";
-                string value = $"FPS {fps}  |  Target {target}  |  Ping {ping}";
+                string value = $"FPS {fps}  |  Ping {ping}\nTarget FPS {target}  |  Hz N/A";
                 if (_stats.text != value)
                 {
                     _stats.text = value;
