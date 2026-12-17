@@ -1,13 +1,23 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>10.0</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <GorillaTagManagedDir Condition="'$(GorillaTagManagedDir)' == ''">I:\Meta Horizon\Software\Software\another-axiom-gorilla-tag\Gorilla Tag_Data\Managed</GorillaTagManagedDir>
+    <BepInExCoreDir Condition="'$(BepInExCoreDir)' == ''">$(GorillaTagManagedDir)\..\..\BepInEx\core</BepInExCoreDir>
   </PropertyGroup>
 
   <ItemGroup>
+    <Reference Include="BepInEx">
+      <HintPath>$(BepInExCoreDir)\BepInEx.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>$(BepInExCoreDir)\0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="Assembly-CSharp">
       <HintPath>$(GorillaTagManagedDir)\Assembly-CSharp.dll</HintPath>
       <Private>false</Private>
@@ -88,6 +98,7 @@
 
   <Target Name="ValidateGameReferences" BeforeTargets="ResolveAssemblyReferences">
     <Error Condition="!Exists('$(GorillaTagManagedDir)\Assembly-CSharp.dll')" Text="Gorilla Tag managed assemblies not found. Set GorillaTagManagedDir to your game's Managed directory." />
+    <Error Condition="!Exists('$(BepInExCoreDir)\BepInEx.dll') Or !Exists('$(BepInExCoreDir)\0Harmony.dll')" Text="BepInEx 5 core assemblies not found. Install BepInEx or set BepInExCoreDir." />
   </Target>
 
 </Project>
