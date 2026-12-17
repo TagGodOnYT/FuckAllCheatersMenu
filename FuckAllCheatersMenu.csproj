@@ -101,4 +101,9 @@
     <Error Condition="!Exists('$(BepInExCoreDir)\BepInEx.dll') Or !Exists('$(BepInExCoreDir)\0Harmony.dll')" Text="BepInEx 5 core assemblies not found. Install BepInEx or set BepInExCoreDir." />
   </Target>
 
+  <!-- Third-party source snapshots are for reference only. -->
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Reference Code/**</DefaultItemExcludes>
+  </PropertyGroup>
+
 </Project>
