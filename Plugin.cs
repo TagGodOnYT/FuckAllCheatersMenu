@@ -3,10 +3,13 @@ using UnityEngine;
 
 namespace FuckAllCheatersMenu
 {
-    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.4.0")]
+    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.5.0")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private WristMenu? _menu;
+        private readonly ModuleManager _modules = new ModuleManager();
+        private LocalDiagnostics _diagnostics = null!;
+        private LocalMenuSettings _settings = null!;
         private Vector3 _mountOffset;
         private Vector3 _mountEuler;
 
@@ -20,12 +23,17 @@ namespace FuckAllCheatersMenu
                 Config.Bind("WristMount", "RotationX", 0f, "Additional panel-local X rotation in degrees.").Value,
                 Config.Bind("WristMount", "RotationY", 0f, "Additional panel-local Y rotation in degrees.").Value,
                 Config.Bind("WristMount", "RotationZ", 0f, "Additional panel-local Z rotation in degrees.").Value);
+            _diagnostics = new LocalDiagnostics(message => Logger.LogInfo(message));
+            _settings = new LocalMenuSettings(Config);
+            _modules.AddModule(_diagnostics);
+            _modules.AddModule(_settings);
             CreateMenu();
             Logger.LogInfo("Wrist menu initialized. Click the left thumbstick to toggle.");
         }
 
         private void LateUpdate()
         {
+            _modules.Tick(Time.unscaledDeltaTime);
             if (_menu == null || !_menu.IsAlive)
             {
                 _menu?.Dispose();
@@ -37,7 +45,7 @@ namespace FuckAllCheatersMenu
 
         private void CreateMenu()
         {
-            _menu = new WristMenu(() => Logger.LogInfo("Wrist menu test button pressed."), _mountOffset, _mountEuler, message => Logger.LogInfo(message));
+            _menu = new WristMenu(_modules, _diagnostics, _settings, _mountOffset, _mountEuler, message => Logger.LogInfo(message));
         }
 
         private void OnDestroy()
