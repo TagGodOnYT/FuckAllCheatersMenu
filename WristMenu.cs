@@ -19,8 +19,15 @@ namespace FuckAllCheatersMenu
         private Shader? _shader;
         private readonly Vector3 _mountOffset;
         private readonly Quaternion _mountRotation;
+        private const int PageSize = 4;
         private readonly Text _status;
+        private readonly Text _pageLabel;
         private readonly PhysicalButton[] _buttons;
+        private readonly MenuEntry[] _entries;
+        private readonly List<Mesh> _meshes = new List<Mesh>();
+        private int _page;
+        private bool _showPointer = true;
+        private int PageCount => Math.Max(1, (_entries.Length + PageSize - 1) / PageSize);
         private bool _open;
         private bool _leftWasPressed;
         private bool _touchReady;
@@ -51,28 +58,43 @@ namespace FuckAllCheatersMenu
 
             var labelObject = new GameObject("Labels", typeof(RectTransform), typeof(Canvas));
             labelObject.transform.SetParent(_root.transform, false);
-            labelObject.transform.localPosition = new Vector3(0f, 0f, -0.031f);
+            labelObject.transform.localPosition = new Vector3(0f, 0f, -0.0015f);
             labelObject.transform.localScale = Vector3.one * 0.001f;
             ((RectTransform)labelObject.transform).sizeDelta = new Vector2(222f, 282f);
             _canvas = labelObject.GetComponent<Canvas>();
             _canvas.renderMode = RenderMode.WorldSpace;
 
             var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            AddText("FACM", 112f, 22, font);
-            AddText("LOCAL MENU", 87f, 12, font);
-            _status = AddText("Ready", -102f, 13, font);
-            AddText("Touch with right index", -123f, 11, font);
+            AddText("FACM", 116f, 22, font);
+            _pageLabel = AddText("Page 1 / 1", 90f, 13, font);
+            _status = AddText("Ready", -130f, 11, font);
+            _status.rectTransform.sizeDelta = new Vector2(204f, 18f);
 
-            _buttons = new[]
+            _entries = new[]
             {
-                CreateButton("Test Log", 42f, font, () =>
+                new MenuEntry("Test Log", () =>
                 {
                     logTest();
                     _status.text = "Test button pressed";
                 }),
-                CreateButton("Show FPS: OFF", -5f, font, ToggleFps),
-                CreateButton("Close Menu", -52f, font, () => SetOpen(false))
+                new MenuEntry("Show FPS", ToggleFps, () => _showFps),
+                new MenuEntry("Show Pointer", () => _showPointer = !_showPointer, () => _showPointer),
+                new MenuEntry("Clear Status", () => _status.text = "Ready"),
+                new MenuEntry("Log FPS", () => _log(_smoothedDelta > 0f
+                    ? $"Local FPS: {1f / _smoothedDelta:F0}" : "FPS unavailable")),
+                new MenuEntry("Close Menu", () => SetOpen(false))
             };
+
+            _buttons = new PhysicalButton[PageSize + 2];
+
+            for (int i = 0; i < PageSize; i++)
+            {
+                _buttons[i] = CreateButton(0f, 54f - i * 40f, 198f, 32f, font);
+            }
+
+            _buttons[PageSize] = CreateButton(-52f, -104f, 94f, 27f, font);
+            _buttons[PageSize + 1] = CreateButton(52f, -104f, 94f, 27f, font);
+            RefreshPage();
 
             var pointer = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             pointer.name = "Right Index Fingertip Pointer";
@@ -140,7 +162,7 @@ namespace FuckAllCheatersMenu
 
             int touch = -1;
             bool hasPointer = TryGetIndexTip(tagger, out Vector3 tip);
-            _pointer.gameObject.SetActive(hasPointer);
+            _pointer.gameObject.SetActive(hasPointer && _showPointer);
 
             if (hasPointer)
             {
@@ -149,7 +171,7 @@ namespace FuckAllCheatersMenu
 
                 for (int i = 0; i < _buttons.Length; i++)
                 {
-                    if (_buttons[i].Touches(tip, PointerRadius, out float distance) && distance < nearest)
+                    if (_buttons[i].Entry != null && _buttons[i].Touches(tip, PointerRadius, out float distance) && distance < nearest)
                     {
                         touch = i;
                         nearest = distance;
@@ -159,15 +181,23 @@ namespace FuckAllCheatersMenu
 
             for (int i = 0; i < _buttons.Length; i++)
             {
-                bool touching = i == touch;
-                bool toggle = i == 1;
-                Color color = touching ? PressedColor
-                    : toggle ? (_showFps ? ActiveColor : PressedColor) : ButtonColor;
+                var button = _buttons[i];
+                var entry = button.Entry;
 
-                _buttons[i].MoveCap(touching);
-                Paint(_buttons[i].Renderer, color);
-                _buttons[i].Label.color = touching || (toggle && !_showFps)
-                    ? Color.white : Color.black;
+                if (entry == null)
+                {
+                    continue;
+                }
+
+                bool touching = i == touch;
+                bool? toggle = entry.IsEnabled?.Invoke();
+                Color color = touching ? PressedColor
+                    : toggle.HasValue ? (toggle.Value ? ActiveColor : PressedColor) : ButtonColor;
+
+                button.MoveCap(touching);
+                Paint(button.Renderer, color);
+                button.Label.color = touching || toggle == false ? Color.white : Color.black;
+                button.SetLabel(entry.Name + (toggle.HasValue ? (toggle.Value ? ": ON" : ": OFF") : ""));
             }
 
             if (!hasPointer)
@@ -195,7 +225,7 @@ namespace FuckAllCheatersMenu
                 {
                     right.SendHapticImpulse(0, 0.18f, 0.04f);
                 }
-                _buttons[selected].Action();
+                _buttons[selected].Entry?.Action();
             }
         }
 
@@ -239,18 +269,44 @@ namespace FuckAllCheatersMenu
         private void ToggleFps()
         {
             _showFps = !_showFps;
-            _buttons[1].Label.text = _showFps ? "Show FPS: ON" : "Show FPS: OFF";
             _status.text = _showFps ? "Measuring FPS..." : "Ready";
         }
 
-        private PhysicalButton CreateButton(string label, float y, Font font, Action action)
+        private void RefreshPage()
         {
-            var cap = CreateCube(label + " Button",
-                new Vector3(0f, y * 0.001f, -0.014f),
-                new Vector3(0.198f, 0.037f, 0.028f));
-            var text = AddText(label, y, 17, font);
+            _pageLabel.text = $"Page {_page + 1} / {PageCount}";
+
+            for (int i = 0; i < PageSize; i++)
+            {
+                int index = _page * PageSize + i;
+                _buttons[i].Bind(index < _entries.Length ? _entries[index] : null);
+            }
+
+            _buttons[PageSize].Bind(PageCount > 1 ? new MenuEntry("< Prev", () => ChangePage(-1)) : null);
+            _buttons[PageSize + 1].Bind(PageCount > 1 ? new MenuEntry("Next >", () => ChangePage(1)) : null);
+        }
+
+        private void ChangePage(int direction)
+        {
+            _page = (_page + direction + PageCount) % PageCount;
+            _touchReady = false;
+            _openedAt = Time.unscaledTime;
+            RefreshPage();
+        }
+
+        private PhysicalButton CreateButton(float x, float y, float width, float height, Font font)
+        {
+            var cap = CreateCube("Physical Button",
+                new Vector3(x * 0.001f, y * 0.001f, -0.010f),
+                new Vector3(width * 0.001f, height * 0.001f, 0.020f));
+            var text = AddText("", y, width < 100f ? 14 : 17, font);
+            text.rectTransform.anchoredPosition = new Vector2(x, y);
+            text.rectTransform.sizeDelta = new Vector2(width - 8f, height - 4f);
+            text.resizeTextForBestFit = true;
+            text.resizeTextMinSize = 10;
+            text.resizeTextMaxSize = text.fontSize;
             text.color = Color.black;
-            return new PhysicalButton(cap, text, action);
+            return new PhysicalButton(cap, text);
         }
 
         private GameObject CreateCube(string name, Vector3 position, Vector3 size)
@@ -264,6 +320,10 @@ namespace FuckAllCheatersMenu
             // Retain the box as a geometric hit volume, but do not let it
             // collide with locomotion or any other game object.
             cube.GetComponent<BoxCollider>().enabled = false;
+            // Preserve the primitive's box collider as the local hit volume.
+            var mesh = RoundedBox.Create(size, name == "Body" ? 0.005f : 0.0035f);
+            cube.GetComponent<MeshFilter>().sharedMesh = mesh;
+            _meshes.Add(mesh);
             var renderer = cube.GetComponent<Renderer>();
             renderer.enabled = true;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -314,7 +374,7 @@ namespace FuckAllCheatersMenu
 
             for (int i = 0; i < _buttons.Length; i++)
             {
-                Paint(_buttons[i].Renderer, i == 1 ? (_showFps ? ActiveColor : PressedColor) : ButtonColor);
+                Paint(_buttons[i].Renderer, ButtonColor);
             }
 
             var mesh = _bodyRenderer.GetComponent<MeshFilter>().sharedMesh;
@@ -381,6 +441,27 @@ namespace FuckAllCheatersMenu
             }
 
             _palette.Clear();
+
+            foreach (Mesh mesh in _meshes)
+            {
+                UnityEngine.Object.Destroy(mesh);
+            }
+
+            _meshes.Clear();
+        }
+
+        private sealed class MenuEntry
+        {
+            public string Name { get; }
+            public Action Action { get; }
+            public Func<bool>? IsEnabled { get; }
+
+            public MenuEntry(string name, Action action, Func<bool>? isEnabled = null)
+            {
+                Name = name;
+                Action = action;
+                IsEnabled = isEnabled;
+            }
         }
 
         private sealed class PhysicalButton
@@ -391,28 +472,50 @@ namespace FuckAllCheatersMenu
 
             public Renderer Renderer { get; }
             public Text Label { get; }
-            public Action Action { get; }
+            public MenuEntry? Entry { get; private set; }
 
-            public PhysicalButton(GameObject cap, Text label, Action action)
+            public PhysicalButton(GameObject cap, Text label)
             {
                 _cap = cap.transform;
                 _volume = cap.GetComponent<BoxCollider>();
                 _restPosition = _cap.localPosition;
                 Renderer = cap.GetComponent<Renderer>();
                 Label = label;
-                Action = action;
+                MoveLabel();
+            }
+
+            public void Bind(MenuEntry? entry)
+            {
+                Entry = entry;
+                _cap.localPosition = _restPosition;
+                MoveLabel();
+                _cap.gameObject.SetActive(entry != null);
+                Label.gameObject.SetActive(entry != null);
+                SetLabel(entry?.Name ?? "");
+            }
+
+            public void SetLabel(string value)
+            {
+                if (Label.text != value)
+                {
+                    Label.text = value;
+                }
             }
 
             public bool Touches(Vector3 worldPoint, float radius, out float distance)
             {
-                // Test the actual cube's oriented box against the pointer sphere.
-                Vector3 local = _cap.InverseTransformPoint(worldPoint) - _volume.center;
+                // Use the resting hit volume, so the animated cap cannot lose contact
+                // and retrigger while a finger is stationary.
+                Transform parent = _cap.parent;
+                Vector3 local = parent.InverseTransformPoint(worldPoint) - _restPosition;
+                Vector3 scale = _cap.localScale;
+                local = new Vector3(local.x / scale.x, local.y / scale.y, local.z / scale.z) - _volume.center;
                 Vector3 half = _volume.size * 0.5f;
                 Vector3 closest = new Vector3(
                     Mathf.Clamp(local.x, -half.x, half.x),
                     Mathf.Clamp(local.y, -half.y, half.y),
                     Mathf.Clamp(local.z, -half.z, half.z));
-                Vector3 closestWorld = _cap.TransformPoint(closest + _volume.center);
+                Vector3 closestWorld = parent.TransformPoint(_restPosition + Vector3.Scale(closest + _volume.center, scale));
                 distance = (closestWorld - worldPoint).sqrMagnitude;
                 return local.z <= 0f && distance <= radius * radius;
             }
@@ -420,7 +523,102 @@ namespace FuckAllCheatersMenu
             public void MoveCap(bool pressed)
             {
                 Vector3 target = _restPosition + (pressed ? Vector3.forward * 0.003f : Vector3.zero);
-                _cap.localPosition = Vector3.Lerp(_cap.localPosition, target, 0.35f);
+                float alpha = 1f - Mathf.Exp(-24f * Time.unscaledDeltaTime);
+                _cap.localPosition = Vector3.Lerp(_cap.localPosition, target, alpha);
+                MoveLabel();
+            }
+
+            private void MoveLabel()
+            {
+                var rect = Label.rectTransform;
+                Vector3 position = rect.localPosition;
+                // Labels sit 1.5 mm in front of their own moving cap.
+                position.z = (_cap.localPosition.z - _cap.localScale.z * 0.5f) / 0.001f;
+                rect.localPosition = position;
+            }
+        }
+
+        private static class RoundedBox
+        {
+            public static Mesh Create(Vector3 size, float radius)
+            {
+                Vector3 half = size * 0.5f;
+                radius = Mathf.Min(radius, Mathf.Min(half.x, Mathf.Min(half.y, half.z)) * 0.9f);
+                var vertices = new List<Vector3>();
+                var normals = new List<Vector3>();
+                var uv = new List<Vector2>();
+                var triangles = new List<int>();
+
+                // Sample all six cube faces, then round their edges in physical units.
+                Face(Vector3.right, Vector3.up, Vector3.forward);
+                Face(Vector3.left, Vector3.up, Vector3.back);
+                Face(Vector3.up, Vector3.forward, Vector3.right);
+                Face(Vector3.down, Vector3.forward, Vector3.left);
+                Face(Vector3.forward, Vector3.right, Vector3.up);
+                Face(Vector3.back, Vector3.left, Vector3.up);
+
+                var mesh = new Mesh { name = "FACM Rounded Primitive" };
+                mesh.SetVertices(vertices);
+                mesh.SetNormals(normals);
+                mesh.SetUVs(0, uv);
+                mesh.SetTriangles(triangles, 0);
+                mesh.RecalculateBounds();
+                return mesh;
+
+                void Face(Vector3 normal, Vector3 u, Vector3 v)
+                {
+                    float hn = Extent(normal);
+                    float hu = Extent(u);
+                    float hv = Extent(v);
+                    float[] xs = Samples(hu);
+                    float[] ys = Samples(hv);
+                    int offset = vertices.Count;
+                    Vector3 inner = half - Vector3.one * radius;
+
+                    for (int y = 0; y < ys.Length; y++)
+                    {
+                        for (int x = 0; x < xs.Length; x++)
+                        {
+                            Vector3 point = normal * hn + u * xs[x] + v * ys[y];
+                            Vector3 center = new Vector3(
+                                Mathf.Clamp(point.x, -inner.x, inner.x),
+                                Mathf.Clamp(point.y, -inner.y, inner.y),
+                                Mathf.Clamp(point.z, -inner.z, inner.z));
+                            Vector3 n = (point - center).normalized;
+                            Vector3 rounded = center + n * radius;
+                            vertices.Add(new Vector3(rounded.x / size.x, rounded.y / size.y, rounded.z / size.z));
+                            normals.Add(Vector3.Scale(n, size).normalized);
+                            uv.Add(new Vector2((xs[x] / hu + 1f) * 0.5f, (ys[y] / hv + 1f) * 0.5f));
+                        }
+                    }
+
+                    for (int y = 0; y < ys.Length - 1; y++)
+                    {
+                        for (int x = 0; x < xs.Length - 1; x++)
+                        {
+                            int i = offset + y * xs.Length + x;
+                            int j = i + xs.Length;
+                            triangles.Add(i);
+                            triangles.Add(i + 1);
+                            triangles.Add(j);
+                            triangles.Add(i + 1);
+                            triangles.Add(j + 1);
+                            triangles.Add(j);
+                        }
+                    }
+                }
+
+                float Extent(Vector3 axis)
+                {
+                    return Mathf.Abs(axis.x) * half.x + Mathf.Abs(axis.y) * half.y + Mathf.Abs(axis.z) * half.z;
+                }
+
+                float[] Samples(float extent)
+                {
+                    return new[] { -extent, -extent + radius * 0.25f, -extent + radius * 0.5f,
+                        -extent + radius * 0.75f, -extent + radius, extent - radius,
+                        extent - radius * 0.75f, extent - radius * 0.5f, extent - radius * 0.25f, extent };
+                }
             }
         }
     }
