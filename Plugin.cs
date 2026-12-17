@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace FuckAllCheatersMenu
 {
-    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.2.0")]
+    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.3.0")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private WristMenu? _menu;
@@ -13,13 +13,13 @@ namespace FuckAllCheatersMenu
         private void Awake()
         {
             _mountOffset = new Vector3(
-                Config.Bind("PhysicalMenu", "OffsetX", 0.135f, "Hand-local X offset in meters.").Value,
-                Config.Bind("PhysicalMenu", "OffsetY", 0f, "Hand-local Y offset in meters.").Value,
-                Config.Bind("PhysicalMenu", "OffsetZ", -0.025f, "Hand-local Z offset in meters.").Value);
+                Config.Bind("WristMount", "OffsetX", 0.095f, "Hand-local X offset in meters.").Value,
+                Config.Bind("WristMount", "OffsetY", 0.045f, "Hand-local Y offset in meters.").Value,
+                Config.Bind("WristMount", "OffsetZ", -0.065f, "Hand-local Z offset in meters.").Value);
             _mountEuler = new Vector3(
-                Config.Bind("PhysicalMenu", "RotationX", 0f, "Additional panel-local X rotation in degrees.").Value,
-                Config.Bind("PhysicalMenu", "RotationY", 0f, "Additional panel-local Y rotation in degrees.").Value,
-                Config.Bind("PhysicalMenu", "RotationZ", 0f, "Additional panel-local Z rotation in degrees.").Value);
+                Config.Bind("WristMount", "RotationX", 0f, "Additional panel-local X rotation in degrees.").Value,
+                Config.Bind("WristMount", "RotationY", 0f, "Additional panel-local Y rotation in degrees.").Value,
+                Config.Bind("WristMount", "RotationZ", 0f, "Additional panel-local Z rotation in degrees.").Value);
             CreateMenu();
             Logger.LogInfo("Wrist menu initialized. Click the left thumbstick to toggle.");
         }
