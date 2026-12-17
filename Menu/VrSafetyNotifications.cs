@@ -184,9 +184,9 @@ namespace FuckAllCheatersMenu
                 _root.SetActive(false);
                 _cameraTransform = camera.transform;
                 _root.transform.SetParent(_cameraTransform, false);
-                _root.transform.localPosition = new Vector3(0.42f, -0.23f, 1.35f);
+                _root.transform.localPosition = new Vector3(-0.38f, -0.23f, 1.35f);
                 _root.transform.localRotation = Quaternion.identity;
-                _root.transform.localScale = Vector3.one * 0.00095f;
+                _root.transform.localScale = Vector3.one * 0.0016625f;
                 ((RectTransform)_root.transform).sizeDelta = new Vector2(440f, 320f);
 
                 _canvas = _root.GetComponent<Canvas>();
