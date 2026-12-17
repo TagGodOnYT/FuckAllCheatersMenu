@@ -9,6 +9,10 @@ namespace FuckAllCheatersMenu
     {
         private readonly GameObject _root;
         private readonly Canvas _canvas;
+        private readonly Vector3 _mountOffset;
+        private readonly Quaternion _mountRotation;
+
+        public bool IsAlive => _root != null;
         private readonly Text _status;
         private readonly Text _fpsLabel;
         private readonly MenuButton[] _buttons;
@@ -22,10 +26,11 @@ namespace FuckAllCheatersMenu
         private readonly Color _normal = new Color32(39, 44, 55, 255);
         private readonly Color _highlight = new Color32(53, 111, 143, 255);
 
-        public WristMenu(Action logTest)
+        public WristMenu(Action logTest, Vector3 mountOffset, Vector3 mountEuler)
         {
             _root = new GameObject("FACM Local Wrist Menu", typeof(RectTransform), typeof(Canvas));
-            UnityEngine.Object.DontDestroyOnLoad(_root);
+            _mountOffset = mountOffset;
+            _mountRotation = Quaternion.Euler(mountEuler);
             _canvas = _root.GetComponent<Canvas>();
             _canvas.renderMode = RenderMode.WorldSpace;
             var rect = (RectTransform)_root.transform;
@@ -56,7 +61,6 @@ namespace FuckAllCheatersMenu
         {
             var left = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
             var right = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
-            var head = InputDevices.GetDeviceAtXRNode(XRNode.Head);
             var camera = Camera.main;
 
             bool leftPressed = left.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out bool l) && l;
@@ -79,31 +83,27 @@ namespace FuckAllCheatersMenu
                 return;
             }
 
-            if (camera == null ||
-                !TryPose(left, out Vector3 leftPosition, out Quaternion leftRotation) ||
-                !TryHeadPose(head, out Vector3 headPosition, out Quaternion headRotation))
+            var tagger = GorillaTagger.Instance;
+
+            if (tagger == null || tagger.leftHandTransform == null)
             {
                 _root.SetActive(false);
                 _previousTouch = -1;
                 return;
             }
 
-            // Convert tracking-space controller poses to the current world-space camera rig.
-            Quaternion trackingRotation = camera.transform.rotation * Quaternion.Inverse(headRotation);
-            Vector3 trackingPosition = camera.transform.position - trackingRotation * headPosition;
-            Vector3 handPosition = trackingPosition + trackingRotation * leftPosition;
-            Quaternion handRotation = trackingRotation * leftRotation;
-            Vector3 menuPosition = handPosition + handRotation * new Vector3(0f, 0f, -0.065f)
-                + camera.transform.up * 0.13f;
-            Vector3 facing = menuPosition - camera.transform.position;
+            // Mount in the local hand's coordinate space, not the headset's.
+            Transform wrist = tagger.leftHandTransform;
+            Transform panel = _root.transform;
 
-            if (facing.sqrMagnitude < 0.0001f)
+            if (panel.parent != wrist)
             {
-                _root.SetActive(false);
-                return;
+                panel.SetParent(wrist, false);
+                panel.localPosition = _mountOffset;
+                panel.localRotation = _mountRotation;
+                panel.localScale = Vector3.one * 0.001f;
             }
 
-            _root.transform.SetPositionAndRotation(menuPosition, Quaternion.LookRotation(facing, camera.transform.up));
             _canvas.worldCamera = camera;
             _root.SetActive(true);
 
@@ -115,10 +115,11 @@ namespace FuckAllCheatersMenu
             int touch = -1;
             int aim = -1;
 
-            if (TryPose(right, out Vector3 rightPosition, out Quaternion rightRotation))
+            if (tagger.rightHandTransform != null && right.isValid)
             {
-                Vector3 origin = trackingPosition + trackingRotation * rightPosition;
-                Vector3 forward = trackingRotation * rightRotation * Vector3.forward;
+                Transform pointer = tagger.rightHandTransform;
+                Vector3 origin = pointer.position;
+                Vector3 forward = pointer.forward;
                 Vector3 tip = origin + forward * 0.055f;
                 Vector3 localTip = _root.transform.InverseTransformPoint(tip);
 
@@ -154,25 +155,6 @@ namespace FuckAllCheatersMenu
             }
 
             _previousTouch = touch;
-        }
-
-        private static bool TryPose(InputDevice device, out Vector3 position, out Quaternion rotation)
-        {
-            bool hasPosition = device.TryGetFeatureValue(CommonUsages.devicePosition, out position);
-            bool hasRotation = device.TryGetFeatureValue(CommonUsages.deviceRotation, out rotation);
-            return device.isValid && hasPosition && hasRotation;
-        }
-
-        private static bool TryHeadPose(InputDevice device, out Vector3 position, out Quaternion rotation)
-        {
-            if (TryPose(device, out position, out rotation))
-            {
-                return true;
-            }
-
-            bool hasPosition = device.TryGetFeatureValue(CommonUsages.centerEyePosition, out position);
-            bool hasRotation = device.TryGetFeatureValue(CommonUsages.centerEyeRotation, out rotation);
-            return device.isValid && hasPosition && hasRotation;
         }
 
         private void SetOpen(bool open)
@@ -250,7 +232,10 @@ namespace FuckAllCheatersMenu
 
         public void Dispose()
         {
-            UnityEngine.Object.Destroy(_root);
+            if (_root != null)
+            {
+                UnityEngine.Object.Destroy(_root);
+            }
         }
 
         private sealed class MenuButton
