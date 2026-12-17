@@ -108,6 +108,7 @@ namespace FuckAllCheatersMenu
             if (_openInput.ConsumeToggle())
             {
                 SetOpen(!_open);
+                _log("FACM wrist menu toggle received: " + (_open ? "OPEN" : "CLOSED"));
             }
             if (!_open)
             {

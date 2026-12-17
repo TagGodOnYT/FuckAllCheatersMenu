@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
+using HarmonyLib;
+using UnityEngine.InputSystem;
 using UnityEngine;
 using UnityEngine.XR;
 using UnityEngine.InputSystem.Controls;
@@ -19,7 +22,12 @@ namespace FuckAllCheatersMenu
         private bool _holdConsumed;
         private bool _newInputUnavailable;
         private bool _logged;
+        private bool _controllerLogged;
         private float _holdBegan = -1f;
+        private float _nextSteamProbe;
+        private object? _steamClickAction;
+        private MethodInfo? _steamClickGetState;
+        private object[]? _steamClickArguments;
 
         internal MenuOpenInput(Action<string> log)
         {
@@ -48,6 +56,29 @@ namespace FuckAllCheatersMenu
                 legacyPresent = true;
                 clicked |= ReadClick(device);
                 comboPressed |= ReadGripTrigger(device);
+            }
+
+            // Gorilla Tag uses native SteamVR actions for joystick clicks.
+            // Steam Link can expose those while neither Unity XR input API
+            // reports a left-hand device. Read the game's own action too.
+            clicked |= ReadSteamClick();
+
+            bool gamePollerPresent = false;
+            try
+            {
+                ControllerInputPoller? poller = ControllerInputPoller.instance;
+                if (poller != null)
+                {
+                    gamePollerPresent = true;
+                    clicked |= poller.leftControllerDevice.TryGetFeatureValue(
+                        CommonUsages.primary2DAxisClick, out bool polledClick) && polledClick;
+                    comboPressed |= poller.leftGrab &&
+                        ControllerInputPoller.TriggerFloat(XRNode.LeftHand) > 0.85f;
+                }
+            }
+            catch (Exception)
+            {
+                // Poller can be unavailable during scene/bootstrap transitions.
             }
 
             bool inputSystemPresent = false;
@@ -108,19 +139,104 @@ namespace FuckAllCheatersMenu
             }
             catch (InvalidOperationException)
             {
-                // Some game installations enable only the new Input System.
-                // The VR controller paths above remain usable.
+                // Old Input Manager disabled. Try Input System keyboard below.
             }
 
-            if (!_logged && Time.unscaledTime > 3f)
+            try
+            {
+                keyboardEdge |= Keyboard.current != null &&
+                    Keyboard.current.f8Key.wasPressedThisFrame;
+            }
+            catch (Exception)
+            {
+                // Keep headset controls available even without keyboard input.
+            }
+
+            bool controllerPresent = legacyPresent || inputSystemPresent ||
+                gamePollerPresent || _steamClickAction != null;
+            if (controllerPresent && !_controllerLogged)
+            {
+                _controllerLogged = true;
+                _log("FACM input source ready: legacy XR=" + legacyPresent +
+                    ", Input System=" + inputSystemPresent +
+                    ", GorillaTag poller=" + gamePollerPresent +
+                    ", SteamVR joystick action=" + (_steamClickAction != null));
+            }
+
+            // Do not print this before VR initialization. The old 3-second
+            // diagnostic produced false negatives on Steam Link startup.
+            if (!_logged && Time.unscaledTime > 18f)
             {
                 _logged = true;
-                _log("FACM menu inputs: legacy XR left device=" + legacyPresent +
-                    ", Input System left device=" + inputSystemPresent +
-                    ". Open with left stick/trackpad click, 1.2s left grip+trigger, or F8.");
+                _log("FACM menu inputs (late): legacy XR=" + legacyPresent +
+                    ", Input System=" + inputSystemPresent +
+                    ", GorillaTag poller=" + gamePollerPresent +
+                    ", SteamVR joystick action=" + (_steamClickAction != null) +
+                    ". Toggle: left stick click, hold left grip+trigger, or F8.");
             }
 
             return clickEdge || holdEdge || keyboardEdge;
+        }
+
+        private bool ReadSteamClick()
+        {
+            if (_steamClickAction == null && Time.unscaledTime >= _nextSteamProbe)
+            {
+                _nextSteamProbe = Time.unscaledTime + 2f;
+                try
+                {
+                    Type? actions = AccessTools.TypeByName("Valve.VR.SteamVR_Actions") ??
+                        AccessTools.TypeByName("SteamVR_Actions");
+                    Type? source = AccessTools.TypeByName("Valve.VR.SteamVR_Input_Sources") ??
+                        AccessTools.TypeByName("SteamVR_Input_Sources");
+                    if (actions != null && source != null && source.IsEnum)
+                    {
+                        const BindingFlags flags = BindingFlags.Public |
+                            BindingFlags.NonPublic | BindingFlags.Static;
+                        var field = actions.GetField("gorillaTag_LeftJoystickClick", flags);
+                        var property = actions.GetProperty("gorillaTag_LeftJoystickClick", flags);
+                        object? action = field?.GetValue(null) ?? property?.GetValue(null);
+                        if (action != null)
+                        {
+                            MethodInfo? getState = action.GetType().GetMethod("GetState",
+                                BindingFlags.Instance | BindingFlags.Public,
+                                null, new[] { source }, null);
+                            if (getState != null && getState.ReturnType == typeof(bool))
+                            {
+                                _steamClickAction = action;
+                                _steamClickGetState = getState;
+                                _steamClickArguments = new[] { Enum.Parse(source, "LeftHand") };
+                                _log("FACM: native SteamVR left joystick click bound.");
+                            }
+                        }
+                    }
+                }
+                catch (Exception)
+                {
+                    // Native actions may not exist until the SteamVR runtime
+                    // finishes initializing. Retry without disrupting gameplay.
+                }
+            }
+
+            if (_steamClickAction == null || _steamClickGetState == null ||
+                _steamClickArguments == null)
+            {
+                return false;
+            }
+
+            try
+            {
+                return _steamClickGetState.Invoke(_steamClickAction, _steamClickArguments)
+                    is bool pressed && pressed;
+            }
+            catch (Exception)
+            {
+                _steamClickAction = null;
+                _steamClickGetState = null;
+                _steamClickArguments = null;
+                _nextSteamProbe = Time.unscaledTime + 2f;
+                return false;
+            }
         }
 
         private static bool ReadClick(XRInputDevice device)
