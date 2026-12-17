@@ -1,0 +1,343 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using Photon.Pun;
+using UnityEngine;
+
+namespace FuckAllCheatersMenu
+{
+    // Client-side observations, not server-side verdicts or proof of a cheat.
+    // User IDs and reasons are stored locally; never sent to other players.
+    internal sealed class SafetyEvidence : ILocalModule, IDisposable
+    {
+        private const float SampleInterval = 0.25f;
+        private const float ExtremeMetersPerSecond = 45f;
+        private const int RequiredConsecutiveSamples = 3;
+        private readonly ConcurrentQueue<Observation> _pending = new();
+        private readonly Dictionary<string, MotionSample> _motion = new();
+        private readonly Dictionary<string, float> _lastEvent = new();
+        private readonly HashSet<string> _seen = new();
+        private readonly List<string> _expired = new();
+        private readonly VrSafetyNotifications _hud;
+        private readonly Action<string> _log;
+        private readonly string _path;
+        private object? _room;
+        private float _nextMotionSample;
+        private bool _writeWarningShown;
+        private bool _visualAlerts = true;
+        private bool _movementChecks = true;
+
+        private readonly struct Observation
+        {
+            internal readonly string Type;
+            internal readonly string UserId;
+            internal readonly string Player;
+            internal readonly string Reason;
+            internal readonly float Cooldown;
+
+            internal Observation(string type, string userId, string player, string reason, float cooldown)
+            {
+                Type = type;
+                UserId = userId;
+                Player = player;
+                Reason = reason;
+                Cooldown = cooldown;
+            }
+        }
+
+        private sealed class MotionSample
+        {
+            internal Vector3 Position;
+            internal float Time;
+            internal int Consecutive;
+            internal float Highest;
+            internal float LastAlert;
+        }
+
+        public SafetyEvidence(VrSafetyNotifications hud, Action<string> log, string path)
+        {
+            _hud = hud;
+            _log = log;
+            _path = path;
+        }
+
+        public void Register(ModuleManager manager)
+        {
+            manager.Register("Safety", new MenuEntry("VR Safety Alerts", () =>
+            {
+                _visualAlerts = !_visualAlerts;
+                manager.Status = _visualAlerts ? "Safety alerts visible" : "Safety alerts hidden";
+            }, () => _visualAlerts));
+
+            manager.Register("Safety", new MenuEntry("Movement Evidence", () =>
+            {
+                _movementChecks = !_movementChecks;
+                _motion.Clear();
+                manager.Status = _movementChecks ? "Passive movement checks enabled" : "Movement checks disabled";
+            }, () => _movementChecks));
+
+            manager.Register("Safety", new MenuEntry("Preview Notification", () =>
+            {
+                _hud.Show("FACM Safety Monitor", "Notifications are working in your VR view.", false);
+                manager.Status = "Preview sent";
+            }));
+        }
+
+        public void NetworkGuard(string reason, string? userId)
+        {
+            // This callback may run inside a Harmony prefix/finalizer. No IO
+            // or Unity object manipulation belongs on the guarded call stack.
+            if (_pending.Count >= 256)
+            {
+                return;
+            }
+
+            _pending.Enqueue(new Observation("NETWORK_GUARD",
+                userId ?? string.Empty, string.Empty, reason, 20f));
+        }
+
+        private void FlagMovement(string id, string name, float speed)
+        {
+            if (_pending.Count >= 256)
+            {
+                return;
+            }
+
+            _pending.Enqueue(new Observation("MOVEMENT_ANOMALY", id, name,
+                "Sustained observed head speed " + speed.ToString("F1", CultureInfo.InvariantCulture) +
+                " m/s (3 consecutive 0.25s samples, not verified cheating)", 60f));
+        }
+
+        public void Tick(float deltaTime)
+        {
+            object? room = PhotonNetwork.CurrentRoom;
+            if (!ReferenceEquals(room, _room))
+            {
+                _room = room;
+                _motion.Clear();
+                _lastEvent.Clear();
+                _nextMotionSample = Time.unscaledTime + 2f;
+            }
+
+            if (room != null && _movementChecks && Time.unscaledTime >= _nextMotionSample)
+            {
+                _nextMotionSample = Time.unscaledTime + SampleInterval;
+                SampleRemoteMovement();
+            }
+
+            int processed = 0;
+            while (processed++ < 48 && _pending.TryDequeue(out var observation))
+            {
+                float now = Time.unscaledTime;
+                string key = observation.Type + "|" + observation.UserId;
+                if (_lastEvent.TryGetValue(key, out float previous) &&
+                    now - previous < observation.Cooldown)
+                {
+                    continue;
+                }
+
+                _lastEvent[key] = now;
+                Persist(observation);
+
+                if (_visualAlerts)
+                {
+                    if (observation.Type == "MOVEMENT_ANOMALY")
+                    {
+                        _hud.Show("Unusual movement observed",
+                            Safe(observation.Player, 20) + " | " + observation.Reason, true);
+                    }
+                    else
+                    {
+                        string attribution = string.IsNullOrEmpty(observation.UserId)
+                            ? "Source not verified" : "Remote player identified";
+                        _hud.Show("Unsafe network data blocked",
+                            attribution + " | " + observation.Reason, true);
+                    }
+                }
+            }
+
+            _hud.Tick(deltaTime, _visualAlerts);
+        }
+
+        private void SampleRemoteMovement()
+        {
+            if (VRRigCache.Instance == null)
+            {
+                return;
+            }
+
+            float now = Time.unscaledTime;
+            _seen.Clear();
+
+            foreach (RigContainer container in VRRigCache.ActiveRigContainers)
+            {
+                if (container == null || !container.Initialized)
+                {
+                    continue;
+                }
+
+                VRRig rig = container.Rig;
+                if (rig == null || rig.isLocal || !rig.gameObject.activeInHierarchy ||
+                    rig.IsPlayerMeshHidden || rig.headMesh == null)
+                {
+                    continue;
+                }
+
+                var player = rig.Creator;
+                if (player == null || player.IsLocal || string.IsNullOrEmpty(player.UserId))
+                {
+                    continue;
+                }
+
+                string id = player.UserId;
+                _seen.Add(id);
+
+                Vector3 position = rig.headMesh.transform.position;
+                if (!Finite(position))
+                {
+                    _motion.Remove(id);
+                    continue;
+                }
+
+                if (!_motion.TryGetValue(id, out MotionSample? sample))
+                {
+                    if (_motion.Count >= 128)
+                    {
+                        continue;
+                    }
+
+                    sample = new MotionSample
+                    {
+                        Position = position,
+                        Time = now,
+                        LastAlert = -1000f
+                    };
+                    _motion.Add(id, sample);
+                    continue;
+                }
+
+                float dt = now - sample.Time;
+                if (dt < 0.16f || dt > 0.9f)
+                {
+                    sample.Consecutive = 0;
+                    sample.Highest = 0f;
+                }
+                else
+                {
+                    float speed = Vector3.Distance(sample.Position, position) / dt;
+                    if (speed > ExtremeMetersPerSecond)
+                    {
+                        sample.Consecutive++;
+                        sample.Highest = Mathf.Max(sample.Highest, speed);
+                    }
+                    else
+                    {
+                        sample.Consecutive = 0;
+                        sample.Highest = 0f;
+                    }
+
+                    if (sample.Consecutive >= RequiredConsecutiveSamples &&
+                        now - sample.LastAlert > 60f)
+                    {
+                        sample.LastAlert = now;
+                        FlagMovement(id,
+                            AntiCheatMonitor.Clean(player.SanitizedNickName ?? player.NickName ?? "Player", 32),
+                            sample.Highest);
+                        sample.Consecutive = 0;
+                        sample.Highest = 0f;
+                    }
+                }
+
+                sample.Position = position;
+                sample.Time = now;
+            }
+
+            _expired.Clear();
+            foreach (var pair in _motion)
+            {
+                if (!_seen.Contains(pair.Key))
+                {
+                    _expired.Add(pair.Key);
+                }
+            }
+
+            foreach (string id in _expired)
+            {
+                _motion.Remove(id);
+            }
+        }
+
+        private static bool Finite(Vector3 position)
+        {
+            return !float.IsNaN(position.x) && !float.IsInfinity(position.x) &&
+                !float.IsNaN(position.y) && !float.IsInfinity(position.y) &&
+                !float.IsNaN(position.z) && !float.IsInfinity(position.z);
+        }
+
+        private void Persist(Observation observation)
+        {
+            try
+            {
+                // TSV is deliberately human-readable, easy to import, and has
+                // no executable contents. Strip all newlines/control characters.
+                if (File.Exists(_path) && new FileInfo(_path).Length > 4 * 1024 * 1024)
+                {
+                    File.Move(_path, _path + ".previous", true);
+                }
+
+                if (!File.Exists(_path))
+                {
+                    File.AppendAllText(_path, "UTC\tKind\tUserID\tPlayer\tReason\n");
+                }
+
+                File.AppendAllText(_path, DateTime.UtcNow.ToString("O") + "\t" +
+                    Safe(observation.Type, 32) + "\t" +
+                    Safe(observation.UserId, 96) + "\t" +
+                    Safe(observation.Player, 40) + "\t" +
+                    Safe(observation.Reason, 180) + "\n");
+            }
+            catch (Exception exception)
+            {
+                if (!_writeWarningShown)
+                {
+                    _writeWarningShown = true;
+                    _log("Safety evidence file could not be written: " + exception.Message);
+                }
+            }
+        }
+
+        private static string Safe(string text, int limit)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return "";
+            }
+
+            var builder = new System.Text.StringBuilder(Math.Min(text.Length, limit));
+            foreach (char character in text)
+            {
+                if (builder.Length >= limit)
+                {
+                    break;
+                }
+                if (!char.IsControl(character) && character != '\t')
+                {
+                    builder.Append(character);
+                }
+            }
+            return builder.ToString();
+        }
+
+        public void Dispose()
+        {
+            _hud.Dispose();
+            _motion.Clear();
+            _lastEvent.Clear();
+            while (_pending.TryDequeue(out _))
+            {
+            }
+        }
+    }
+}

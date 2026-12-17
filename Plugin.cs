@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace FuckAllCheatersMenu
 {
-    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.7.6")]
+    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.7.7")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private WristMenu? _menu;
@@ -14,13 +14,19 @@ namespace FuckAllCheatersMenu
         private AntiCheatMonitor? _reportMonitor;
         private AntiCrash? _antiCrash;
         private HangWatchdog? _watchdog;
+        private SafetyEvidence? _safety;
+        private VrSafetyNotifications? _alerts;
         private PlayerNameplates? _nameplates;
         private Vector3 _mountOffset;
         private Vector3 _mountEuler;
 
         private void Awake()
         {
+            _alerts = new VrSafetyNotifications();
+            _safety = new SafetyEvidence(_alerts, message => Logger.LogInfo(message),
+                Path.Combine(Paths.BepInExRootPath, "FACM-Evidence.tsv"));
             _antiCrash = new AntiCrash(message => Logger.LogInfo(message));
+            _antiCrash.OnUnsafeNetworkEvent = (reason, sender) => _safety?.NetworkGuard(reason, sender);
             _mountOffset = new Vector3(
                 Config.Bind("WristMount", "PivotX", 0.125f, "Wrist hover clearance along the panel normal in meters.").Value,
                 Config.Bind("WristMount", "PivotY", 0.025f, "Wrist pivot hand-local Y offset in meters.").Value,
@@ -33,6 +39,7 @@ namespace FuckAllCheatersMenu
             _settings = new LocalMenuSettings(Config);
             _modules.AddModule(_diagnostics);
             _modules.AddModule(_settings);
+            _modules.AddModule(_safety!);
             _reportMonitor = new AntiCheatMonitor(message => Logger.LogInfo(message));
             _nameplates = new PlayerNameplates(_reportMonitor);
             _modules.AddModule(_reportMonitor);
@@ -74,6 +81,9 @@ namespace FuckAllCheatersMenu
             _nameplates?.Dispose();
             _reportMonitor?.Dispose();
             _antiCrash?.Dispose();
+            _safety?.Dispose();
+            _safety = null;
+            _alerts = null;
         }
     }
 }

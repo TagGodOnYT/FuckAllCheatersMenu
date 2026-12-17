@@ -20,6 +20,7 @@ namespace FuckAllCheatersMenu
         private readonly Action<string> _log;
         private long _nextLog;
         private int _blocked;
+        public Action<string, string?>? OnUnsafeNetworkEvent { get; set; }
 
         public AntiCrash(Action<string> log)
         {
@@ -106,7 +107,7 @@ namespace FuckAllCheatersMenu
             object[] values = __0.ToArray();
             if (values == null || values.Length > 4096)
             {
-                _instance?.Record(__originalMethod, "missing or oversized state");
+                _instance?.Record(__originalMethod, "missing or oversized state", __1.Sender.UserId);
                 return false;
             }
 
@@ -114,7 +115,7 @@ namespace FuckAllCheatersMenu
             {
                 if (InvalidNumber(value))
                 {
-                    _instance?.Record(__originalMethod, "non-finite state");
+                    _instance?.Record(__originalMethod, "non-finite state", __1.Sender.UserId);
                     return false;
                 }
             }
@@ -152,15 +153,37 @@ namespace FuckAllCheatersMenu
             // Do not swallow arbitrary game errors, native crashes or local writes.
             if (IsMalformed(__exception))
             {
-                _instance?.Record(__originalMethod, __exception.GetType().Name);
+                _instance?.Record(__originalMethod, __exception.GetType().Name, __1.Sender.UserId);
                 return null;
             }
 
             return __exception;
         }
 
-        private void Record(MethodBase method, string reason)
+        private void Record(MethodBase method, string reason, string? senderId = null)
         {
+            // Never notify about normal visual effect caps or ordinary voice
+            // backpressure. Only recognize actual unsafe network inputs.
+            bool networkRejected = reason.Contains("arcade snapshot exceeds") ||
+                reason.Contains("oversized state") ||
+                reason.Contains("non-finite state") ||
+                reason.Contains("invalid remote") ||
+                reason.Contains("invalid voice envelope") ||
+                reason.Contains("invalid voice frame") ||
+                reason.Contains("invalid pooled voice frame") ||
+                reason.Contains("invalid voice decode") ||
+                reason.Contains("invalid deployment");
+            if (networkRejected)
+            {
+                try
+                {
+                    OnUnsafeNetworkEvent?.Invoke(reason, senderId);
+                }
+                catch
+                {
+                    // Diagnostics can never affect the protected RPC handler.
+                }
+            }
             Interlocked.Increment(ref _blocked);
             long now = Stopwatch.GetTimestamp();
             long scheduled = Interlocked.Read(ref _nextLog);
