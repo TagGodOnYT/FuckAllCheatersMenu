@@ -23,17 +23,19 @@ namespace FuckAllCheatersMenu
         private readonly Text _status;
         private readonly Text _pageLabel;
         private readonly PhysicalButton[] _buttons;
-        private readonly MenuEntry[] _entries;
+        private readonly ModuleManager _modules;
+        private readonly LocalDiagnostics _diagnostics;
+        private readonly LocalMenuSettings _settings;
+        private MenuCategory? _category;
+        private MenuEntry[] _homeEntries = Array.Empty<MenuEntry>();
+        private IReadOnlyList<MenuEntry> Entries => _category?.Entries ?? _homeEntries;
         private readonly List<Mesh> _meshes = new List<Mesh>();
         private int _page;
-        private bool _showPointer = true;
-        private int PageCount => Math.Max(1, (_entries.Length + PageSize - 1) / PageSize);
+        private int PageCount => Math.Max(1, (Entries.Count + PageSize - 1) / PageSize);
         private bool _open;
         private bool _leftWasPressed;
         private bool _touchReady;
-        private bool _showFps;
         private float _openedAt;
-        private float _smoothedDelta;
 
         private static readonly Color BodyColor = Color.black;
         private static readonly Color ButtonColor = Color.white;
@@ -42,9 +44,12 @@ namespace FuckAllCheatersMenu
 
         public bool IsAlive => _root != null;
 
-        public WristMenu(Action logTest, Vector3 mountOffset, Vector3 mountEuler, Action<string> log)
+        public WristMenu(ModuleManager modules, LocalDiagnostics diagnostics, LocalMenuSettings settings, Vector3 mountOffset, Vector3 mountEuler, Action<string> log)
         {
             _log = log;
+            _modules = modules;
+            _diagnostics = diagnostics;
+            _settings = settings;
             _mountOffset = mountOffset;
             // The panel face points along the hand's +X axis; its top points along +Z.
             _mountRotation = Quaternion.LookRotation(Vector3.left, Vector3.forward)
@@ -70,22 +75,9 @@ namespace FuckAllCheatersMenu
             _status = AddText("Ready", -130f, 11, font);
             _status.rectTransform.sizeDelta = new Vector2(204f, 18f);
 
-            _entries = new[]
-            {
-                new MenuEntry("Test Log", () =>
-                {
-                    logTest();
-                    _status.text = "Test button pressed";
-                }),
-                new MenuEntry("Show FPS", ToggleFps, () => _showFps),
-                new MenuEntry("Show Pointer", () => _showPointer = !_showPointer, () => _showPointer),
-                new MenuEntry("Clear Status", () => _status.text = "Ready"),
-                new MenuEntry("Log FPS", () => _log(_smoothedDelta > 0f
-                    ? $"Local FPS: {1f / _smoothedDelta:F0}" : "FPS unavailable")),
-                new MenuEntry("Close Menu", () => SetOpen(false))
-            };
+            BuildHome();
 
-            _buttons = new PhysicalButton[PageSize + 2];
+            _buttons = new PhysicalButton[PageSize + 3];
 
             for (int i = 0; i < PageSize; i++)
             {
@@ -94,6 +86,7 @@ namespace FuckAllCheatersMenu
 
             _buttons[PageSize] = CreateButton(-52f, -104f, 94f, 27f, font);
             _buttons[PageSize + 1] = CreateButton(52f, -104f, 94f, 27f, font);
+            _buttons[PageSize + 2] = CreateButton(-78f, 116f, 44f, 24f, font);
             RefreshPage();
 
             var pointer = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -118,10 +111,6 @@ namespace FuckAllCheatersMenu
             }
 
             _leftWasPressed = leftPressed;
-            _smoothedDelta = _smoothedDelta > 0f
-                ? Mathf.Lerp(_smoothedDelta, Time.unscaledDeltaTime, 0.1f)
-                : Time.unscaledDeltaTime;
-
             if (!_open)
             {
                 return;
@@ -155,14 +144,16 @@ namespace FuckAllCheatersMenu
             _canvas.worldCamera = Camera.main;
             _root.SetActive(true);
 
-            if (_showFps && _smoothedDelta > 0f)
+            string status = _diagnostics.ShowFps && _diagnostics.Fps > 0f
+                ? $"FPS: {_diagnostics.Fps:F0}" : _modules.Status;
+            if (_status.text != status)
             {
-                _status.text = $"FPS: {1f / _smoothedDelta:F0}";
+                _status.text = status;
             }
 
             int touch = -1;
             bool hasPointer = TryGetIndexTip(tagger, out Vector3 tip);
-            _pointer.gameObject.SetActive(hasPointer && _showPointer);
+            _pointer.gameObject.SetActive(hasPointer && _settings.ShowPointer);
 
             if (hasPointer)
             {
@@ -225,7 +216,15 @@ namespace FuckAllCheatersMenu
                 {
                     right.SendHapticImpulse(0, 0.18f, 0.04f);
                 }
-                _buttons[selected].Entry?.Action();
+                try
+                {
+                    _buttons[selected].Entry?.Action();
+                }
+                catch (Exception error)
+                {
+                    _modules.Status = "Action failed; see log";
+                    _log(error.ToString());
+                }
             }
         }
 
@@ -266,31 +265,55 @@ namespace FuckAllCheatersMenu
             _openedAt = Time.unscaledTime;
         }
 
-        private void ToggleFps()
+        private void BuildHome()
         {
-            _showFps = !_showFps;
-            _status.text = _showFps ? "Measuring FPS..." : "Ready";
+            var entries = new List<MenuEntry>();
+
+            foreach (var category in _modules.Categories)
+            {
+                var selected = category;
+                entries.Add(new MenuEntry(category.Name, () => OpenCategory(selected)));
+            }
+
+            entries.Add(new MenuEntry("Close Menu", () => SetOpen(false)));
+            _homeEntries = entries.ToArray();
+        }
+
+        private void OpenCategory(MenuCategory? category)
+        {
+            _category = category;
+            _page = 0;
+            ResetNavigationTouch();
+            RefreshPage();
+        }
+
+        private void ResetNavigationTouch()
+        {
+            _touchReady = false;
+            _openedAt = Time.unscaledTime;
         }
 
         private void RefreshPage()
         {
-            _pageLabel.text = $"Page {_page + 1} / {PageCount}";
+            var entries = Entries;
+            _page = Mathf.Clamp(_page, 0, PageCount - 1);
+            _pageLabel.text = $"{_category?.Name ?? "Home"} | {_page + 1}/{PageCount}";
 
             for (int i = 0; i < PageSize; i++)
             {
                 int index = _page * PageSize + i;
-                _buttons[i].Bind(index < _entries.Length ? _entries[index] : null);
+                _buttons[i].Bind(index < entries.Count ? entries[index] : null);
             }
 
             _buttons[PageSize].Bind(PageCount > 1 ? new MenuEntry("< Prev", () => ChangePage(-1)) : null);
             _buttons[PageSize + 1].Bind(PageCount > 1 ? new MenuEntry("Next >", () => ChangePage(1)) : null);
+            _buttons[PageSize + 2].Bind(_category != null ? new MenuEntry("Back", () => OpenCategory(null)) : null);
         }
 
         private void ChangePage(int direction)
         {
             _page = (_page + direction + PageCount) % PageCount;
-            _touchReady = false;
-            _openedAt = Time.unscaledTime;
+            ResetNavigationTouch();
             RefreshPage();
         }
 
@@ -448,178 +471,6 @@ namespace FuckAllCheatersMenu
             }
 
             _meshes.Clear();
-        }
-
-        private sealed class MenuEntry
-        {
-            public string Name { get; }
-            public Action Action { get; }
-            public Func<bool>? IsEnabled { get; }
-
-            public MenuEntry(string name, Action action, Func<bool>? isEnabled = null)
-            {
-                Name = name;
-                Action = action;
-                IsEnabled = isEnabled;
-            }
-        }
-
-        private sealed class PhysicalButton
-        {
-            private readonly Transform _cap;
-            private readonly BoxCollider _volume;
-            private readonly Vector3 _restPosition;
-
-            public Renderer Renderer { get; }
-            public Text Label { get; }
-            public MenuEntry? Entry { get; private set; }
-
-            public PhysicalButton(GameObject cap, Text label)
-            {
-                _cap = cap.transform;
-                _volume = cap.GetComponent<BoxCollider>();
-                _restPosition = _cap.localPosition;
-                Renderer = cap.GetComponent<Renderer>();
-                Label = label;
-                MoveLabel();
-            }
-
-            public void Bind(MenuEntry? entry)
-            {
-                Entry = entry;
-                _cap.localPosition = _restPosition;
-                MoveLabel();
-                _cap.gameObject.SetActive(entry != null);
-                Label.gameObject.SetActive(entry != null);
-                SetLabel(entry?.Name ?? "");
-            }
-
-            public void SetLabel(string value)
-            {
-                if (Label.text != value)
-                {
-                    Label.text = value;
-                }
-            }
-
-            public bool Touches(Vector3 worldPoint, float radius, out float distance)
-            {
-                // Use the resting hit volume, so the animated cap cannot lose contact
-                // and retrigger while a finger is stationary.
-                Transform parent = _cap.parent;
-                Vector3 local = parent.InverseTransformPoint(worldPoint) - _restPosition;
-                Vector3 scale = _cap.localScale;
-                local = new Vector3(local.x / scale.x, local.y / scale.y, local.z / scale.z) - _volume.center;
-                Vector3 half = _volume.size * 0.5f;
-                Vector3 closest = new Vector3(
-                    Mathf.Clamp(local.x, -half.x, half.x),
-                    Mathf.Clamp(local.y, -half.y, half.y),
-                    Mathf.Clamp(local.z, -half.z, half.z));
-                Vector3 closestWorld = parent.TransformPoint(_restPosition + Vector3.Scale(closest + _volume.center, scale));
-                distance = (closestWorld - worldPoint).sqrMagnitude;
-                return local.z <= 0f && distance <= radius * radius;
-            }
-
-            public void MoveCap(bool pressed)
-            {
-                Vector3 target = _restPosition + (pressed ? Vector3.forward * 0.003f : Vector3.zero);
-                float alpha = 1f - Mathf.Exp(-24f * Time.unscaledDeltaTime);
-                _cap.localPosition = Vector3.Lerp(_cap.localPosition, target, alpha);
-                MoveLabel();
-            }
-
-            private void MoveLabel()
-            {
-                var rect = Label.rectTransform;
-                Vector3 position = rect.localPosition;
-                // Labels sit 1.5 mm in front of their own moving cap.
-                position.z = (_cap.localPosition.z - _cap.localScale.z * 0.5f) / 0.001f;
-                rect.localPosition = position;
-            }
-        }
-
-        private static class RoundedBox
-        {
-            public static Mesh Create(Vector3 size, float radius)
-            {
-                Vector3 half = size * 0.5f;
-                radius = Mathf.Min(radius, Mathf.Min(half.x, Mathf.Min(half.y, half.z)) * 0.9f);
-                var vertices = new List<Vector3>();
-                var normals = new List<Vector3>();
-                var uv = new List<Vector2>();
-                var triangles = new List<int>();
-
-                // Sample all six cube faces, then round their edges in physical units.
-                Face(Vector3.right, Vector3.up, Vector3.forward);
-                Face(Vector3.left, Vector3.up, Vector3.back);
-                Face(Vector3.up, Vector3.forward, Vector3.right);
-                Face(Vector3.down, Vector3.forward, Vector3.left);
-                Face(Vector3.forward, Vector3.right, Vector3.up);
-                Face(Vector3.back, Vector3.left, Vector3.up);
-
-                var mesh = new Mesh { name = "FACM Rounded Primitive" };
-                mesh.SetVertices(vertices);
-                mesh.SetNormals(normals);
-                mesh.SetUVs(0, uv);
-                mesh.SetTriangles(triangles, 0);
-                mesh.RecalculateBounds();
-                return mesh;
-
-                void Face(Vector3 normal, Vector3 u, Vector3 v)
-                {
-                    float hn = Extent(normal);
-                    float hu = Extent(u);
-                    float hv = Extent(v);
-                    float[] xs = Samples(hu);
-                    float[] ys = Samples(hv);
-                    int offset = vertices.Count;
-                    Vector3 inner = half - Vector3.one * radius;
-
-                    for (int y = 0; y < ys.Length; y++)
-                    {
-                        for (int x = 0; x < xs.Length; x++)
-                        {
-                            Vector3 point = normal * hn + u * xs[x] + v * ys[y];
-                            Vector3 center = new Vector3(
-                                Mathf.Clamp(point.x, -inner.x, inner.x),
-                                Mathf.Clamp(point.y, -inner.y, inner.y),
-                                Mathf.Clamp(point.z, -inner.z, inner.z));
-                            Vector3 n = (point - center).normalized;
-                            Vector3 rounded = center + n * radius;
-                            vertices.Add(new Vector3(rounded.x / size.x, rounded.y / size.y, rounded.z / size.z));
-                            normals.Add(Vector3.Scale(n, size).normalized);
-                            uv.Add(new Vector2((xs[x] / hu + 1f) * 0.5f, (ys[y] / hv + 1f) * 0.5f));
-                        }
-                    }
-
-                    for (int y = 0; y < ys.Length - 1; y++)
-                    {
-                        for (int x = 0; x < xs.Length - 1; x++)
-                        {
-                            int i = offset + y * xs.Length + x;
-                            int j = i + xs.Length;
-                            triangles.Add(i);
-                            triangles.Add(i + 1);
-                            triangles.Add(j);
-                            triangles.Add(i + 1);
-                            triangles.Add(j + 1);
-                            triangles.Add(j);
-                        }
-                    }
-                }
-
-                float Extent(Vector3 axis)
-                {
-                    return Mathf.Abs(axis.x) * half.x + Mathf.Abs(axis.y) * half.y + Mathf.Abs(axis.z) * half.z;
-                }
-
-                float[] Samples(float extent)
-                {
-                    return new[] { -extent, -extent + radius * 0.25f, -extent + radius * 0.5f,
-                        -extent + radius * 0.75f, -extent + radius, extent - radius,
-                        extent - radius * 0.75f, extent - radius * 0.5f, extent - radius * 0.25f, extent };
-                }
-            }
         }
     }
 }
