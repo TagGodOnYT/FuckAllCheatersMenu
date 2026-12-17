@@ -115,7 +115,7 @@
 
   <!-- Third-party source snapshots are for reference only. -->
   <PropertyGroup>
-    <DefaultItemExcludes>$(DefaultItemExcludes);Reference Code/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Reference Code/**;Tests/**</DefaultItemExcludes>
   </PropertyGroup>
 
 </Project>

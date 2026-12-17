@@ -33,6 +33,7 @@ namespace FuckAllCheatersMenu
             Install("GorillaNetworkTransform", "ReadDataPUN");
 
             InstallAdditional();
+            InstallArcadeSnapshotGuard();
             InstallAudioMemoryGuards();
             _log($"AntiCrash: {_installed.Count} defensive guards installed (always on).");
             if (_installed.Count == 0)
