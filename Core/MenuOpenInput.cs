@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine.InputSystem;
+using XRCommonUsages = UnityEngine.XR.CommonUsages;
 using UnityEngine;
 using UnityEngine.XR;
 using UnityEngine.InputSystem.Controls;
@@ -71,7 +72,7 @@ namespace FuckAllCheatersMenu
                 {
                     gamePollerPresent = true;
                     clicked |= poller.leftControllerDevice.TryGetFeatureValue(
-                        CommonUsages.primary2DAxisClick, out bool polledClick) && polledClick;
+                        XRCommonUsages.primary2DAxisClick, out bool polledClick) && polledClick;
                     comboPressed |= poller.leftGrab &&
                         ControllerInputPoller.TriggerFloat(XRNode.LeftHand) > 0.85f;
                 }
@@ -241,21 +242,21 @@ namespace FuckAllCheatersMenu
 
         private static bool ReadClick(XRInputDevice device)
         {
-            if (device.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out bool axis) && axis)
+            if (device.TryGetFeatureValue(XRCommonUsages.primary2DAxisClick, out bool axis) && axis)
             {
                 return true;
             }
 
             // Vive application/menu button and similar left-hand mappings.
-            return device.TryGetFeatureValue(CommonUsages.menuButton, out bool menu) && menu;
+            return device.TryGetFeatureValue(XRCommonUsages.menuButton, out bool menu) && menu;
         }
 
         private static bool ReadGripTrigger(XRInputDevice device)
         {
-            bool grip = (device.TryGetFeatureValue(CommonUsages.gripButton, out bool gp) && gp) ||
-                (device.TryGetFeatureValue(CommonUsages.grip, out float ga) && ga > 0.85f);
-            bool trigger = (device.TryGetFeatureValue(CommonUsages.triggerButton, out bool tp) && tp) ||
-                (device.TryGetFeatureValue(CommonUsages.trigger, out float ta) && ta > 0.85f);
+            bool grip = (device.TryGetFeatureValue(XRCommonUsages.gripButton, out bool gp) && gp) ||
+                (device.TryGetFeatureValue(XRCommonUsages.grip, out float ga) && ga > 0.85f);
+            bool trigger = (device.TryGetFeatureValue(XRCommonUsages.triggerButton, out bool tp) && tp) ||
+                (device.TryGetFeatureValue(XRCommonUsages.trigger, out float ta) && ta > 0.85f);
             return grip && trigger;
         }
 
