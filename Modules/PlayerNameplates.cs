@@ -12,7 +12,8 @@ namespace FuckAllCheatersMenu
         private readonly HashSet<VRRig> _seen = new();
         private readonly List<VRRig> _remove = new();
         private Font? _font;
-        private const float MaxDistance = 12f;
+        private PlayerNameplate.Artwork? _artwork;
+        private const float MaxDistance = 60f;
         public bool Enabled { get; private set; } = true;
         public bool ShowStats { get; private set; } = true;
 
@@ -77,10 +78,10 @@ namespace FuckAllCheatersMenu
                     continue;
                 }
 
-                Vector3 position = rig.headMesh.transform.position + Vector3.up * 0.38f;
+                Vector3 position = rig.headMesh.transform.position + Vector3.up * 0.32f;
                 Vector3 offset = position - camera.transform.position;
 
-                if (offset.sqrMagnitude > MaxDistance * MaxDistance)
+                if (!IsFinite(position) || !IsFinite(offset) || offset.sqrMagnitude > MaxDistance * MaxDistance)
                 {
                     continue;
                 }
@@ -89,14 +90,15 @@ namespace FuckAllCheatersMenu
 
                 if (!_plates.TryGetValue(rig, out var plate))
                 {
-                    plate = new PlayerNameplate(_font);
+                    _artwork ??= new PlayerNameplate.Artwork();
+                    plate = new PlayerNameplate(_font, _artwork);
                     _plates.Add(rig, plate);
                 }
 
                 // World-space UI uses normal scene depth testing. Do not render
                 // hidden rigs or use an always-on-top shader.
                 string nickname = AntiCheatMonitor.Clean(owner.SanitizedNickName ?? owner.NickName ?? "Player", 32);
-                plate.Update(position, camera, nickname, _monitor.GetReport(owner.UserId), ShowStats, container.PlayerStats);
+                plate.Update(position, camera, nickname, _monitor.GetReport(owner.UserId), ShowStats, container.PlayerStats, deltaTime);
             }
 
             _remove.Clear();
@@ -116,6 +118,13 @@ namespace FuckAllCheatersMenu
             }
         }
 
+        private static bool IsFinite(Vector3 value)
+        {
+            return !float.IsNaN(value.x) && !float.IsInfinity(value.x) &&
+                !float.IsNaN(value.y) && !float.IsInfinity(value.y) &&
+                !float.IsNaN(value.z) && !float.IsInfinity(value.z);
+        }
+
         public void Dispose()
         {
             foreach (var plate in _plates.Values)
@@ -126,6 +135,8 @@ namespace FuckAllCheatersMenu
             _plates.Clear();
             _seen.Clear();
             _remove.Clear();
+            _artwork?.Dispose();
+            _artwork = null;
         }
     }
 }

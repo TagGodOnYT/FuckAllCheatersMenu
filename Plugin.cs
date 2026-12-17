@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace FuckAllCheatersMenu
 {
-    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.6.1")]
+    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.7.0")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private WristMenu? _menu;
@@ -11,12 +11,14 @@ namespace FuckAllCheatersMenu
         private LocalDiagnostics _diagnostics = null!;
         private LocalMenuSettings _settings = null!;
         private AntiCheatMonitor? _reportMonitor;
+        private AntiCrash? _antiCrash;
         private PlayerNameplates? _nameplates;
         private Vector3 _mountOffset;
         private Vector3 _mountEuler;
 
         private void Awake()
         {
+            _antiCrash = new AntiCrash(message => Logger.LogInfo(message));
             _mountOffset = new Vector3(
                 Config.Bind("WristMount", "OffsetX", 0.095f, "Hand-local X offset in meters.").Value,
                 Config.Bind("WristMount", "OffsetY", 0.045f, "Hand-local Y offset in meters.").Value,
@@ -60,6 +62,7 @@ namespace FuckAllCheatersMenu
             _menu = null;
             _nameplates?.Dispose();
             _reportMonitor?.Dispose();
+            _antiCrash?.Dispose();
         }
     }
 }
