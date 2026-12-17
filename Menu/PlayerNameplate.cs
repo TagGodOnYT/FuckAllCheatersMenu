@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.Rendering;
 
 namespace FuckAllCheatersMenu
 {
@@ -18,6 +19,7 @@ namespace FuckAllCheatersMenu
         private readonly Canvas _canvas;
         private readonly Artwork _art;
         private readonly Image _panel;
+        private readonly Image _panelFill;
         private readonly Text _name;
         private readonly GameObject _metrics;
         private readonly Text _fps;
@@ -42,9 +44,14 @@ namespace FuckAllCheatersMenu
             _root.transform.localScale = Vector3.one * BaseScale;
             _canvas = _root.GetComponent<Canvas>();
             _canvas.renderMode = RenderMode.WorldSpace;
+            _canvas.overrideSorting = true;
+            _canvas.sortingOrder = 32000;
             ((RectTransform)_root.transform).sizeDelta = new Vector2(360f, 280f);
 
             _panel = AddImage(_root.transform, "Nameplate", Vector2.zero, new Vector2(340f, 92f), art.Full);
+            _panel.color = new Color32(120, 25, 41, 255);
+            _panelFill = AddImage(_panel.transform, "Panel Fill", Vector2.zero, new Vector2(334f, 86f), art.Full);
+            _panelFill.color = new Color32(22, 16, 20, 255);
             _name = AddText(_panel.transform, font, "Nickname", 30, Vector2.zero,
                 new Vector2(286f, 40f), White, FontStyle.Bold, 16);
             _metrics = new GameObject("Performance", typeof(RectTransform));
@@ -56,11 +63,20 @@ namespace FuckAllCheatersMenu
 
             _report = AddImage(_root.transform, "Report Tag", new Vector2(0f, 25f),
                 new Vector2(320f, 50f), art.Report).gameObject;
+            _report.GetComponent<Image>().color = new Color32(148, 32, 49, 255);
+            var reportFill = AddImage(_report.transform, "Report Fill", Vector2.zero, new Vector2(314f, 44f), art.Report);
+            reportFill.color = new Color32(43, 19, 25, 255);
             _reportTitle = AddText(_report.transform, font, "Report Status", 14,
                 new Vector2(0f, 10f), new Vector2(274f, 19f), new Color32(245, 171, 181, 255), FontStyle.Bold, 11);
             _reportReason = AddText(_report.transform, font, "Reason", 15,
                 new Vector2(0f, -9f), new Vector2(274f, 22f), White, FontStyle.Normal, 10);
             _report.SetActive(false);
+
+            // Keep this material local to the plate; never modify game shaders or materials.
+            foreach (Graphic graphic in _root.GetComponentsInChildren<Graphic>(true))
+            {
+                graphic.material = art.Overlay;
+            }
         }
 
         private Text AddMetric(Font font, float x, string label)
@@ -72,7 +88,7 @@ namespace FuckAllCheatersMenu
         }
 
         public void Update(Vector3 position, Camera camera, string nickname,
-            AntiCheatMonitor.ReportInfo? report, bool refreshReport, bool showStats, PlayerStatsReadonly stats, float deltaTime, float depthRatio)
+            AntiCheatMonitor.ReportInfo? report, bool refreshReport, bool showStats, PlayerStatsReadonly stats, float deltaTime, bool visible)
         {
             _canvas.worldCamera = camera;
             Vector3 forward = position - camera.transform.position;
@@ -88,11 +104,8 @@ namespace FuckAllCheatersMenu
                 ? Mathf.Lerp(_scale, desiredScale, 1f - Mathf.Exp(-12f * deltaTime))
                 : desiredScale;
             _positioned = true;
-            // Scale about the camera to preserve the original apparent position and size.
-            depthRatio = Mathf.Clamp01(depthRatio);
-            Vector3 renderPosition = Vector3.Lerp(camera.transform.position, position, depthRatio);
-            _root.transform.localScale = Vector3.one * (_scale * depthRatio);
-            _root.transform.SetPositionAndRotation(renderPosition, Quaternion.LookRotation(forward, Vector3.up));
+            _root.transform.localScale = Vector3.one * _scale;
+            _root.transform.SetPositionAndRotation(position, Quaternion.LookRotation(forward, Vector3.up));
 
             SetText(_name, nickname);
 
@@ -120,9 +133,9 @@ namespace FuckAllCheatersMenu
                 SetText(_reportReason, report.LatestReason);
             }
 
-            if (!_root.activeSelf)
+            if (_root.activeSelf != visible)
             {
-                _root.SetActive(true);
+                _root.SetActive(visible);
             }
         }
 
@@ -133,6 +146,8 @@ namespace FuckAllCheatersMenu
             _layoutReady = true;
             float height = showStats ? 92f : 56f;
             _panel.sprite = showStats ? _art.Full : _art.Compact;
+            _panelFill.sprite = _panel.sprite;
+            _panelFill.rectTransform.sizeDelta = new Vector2(334f, height - 6f);
             _panel.rectTransform.sizeDelta = new Vector2(340f, height);
             _panel.rectTransform.anchoredPosition = new Vector2(0f, height * 0.5f + (showReport ? 59f : 0f));
             _name.rectTransform.anchoredPosition = new Vector2(0f, showStats ? 22f : 0f);
@@ -211,17 +226,35 @@ namespace FuckAllCheatersMenu
             public Sprite Full { get; }
             public Sprite Compact { get; }
             public Sprite Report { get; }
+            public Material Overlay { get; }
 
             public Artwork()
             {
-                Full = CreateCapsule(340, 92, false);
-                Compact = CreateCapsule(340, 56, false);
-                Report = CreateCapsule(320, 50, true);
+                // The built-in GUI text shader has an always-on depth test and samples alpha.
+                // Both the capsule masks and font atlas use tinted alpha, so one material works.
+                var overlayShader = Shader.Find("GUI/Text Shader");
+                Overlay = overlayShader != null && overlayShader.isSupported
+                    ? new Material(overlayShader) : new Material(Graphic.defaultGraphicMaterial);
+                Overlay.name = "FACM Nameplate Overlay";
+                Overlay.renderQueue = 4990;
+                if (Overlay.HasProperty("_Color"))
+                {
+                    Overlay.SetColor("_Color", Color.white);
+                }
+
+                Overlay.SetInt("unity_GUIZTestMode", (int)CompareFunction.Always);
+                if (Overlay.HasProperty("_ZTest"))
+                {
+                    Overlay.SetInt("_ZTest", (int)CompareFunction.Always);
+                }
+
+                Full = CreateCapsule(340, 92);
+                Compact = CreateCapsule(340, 56);
+                Report = CreateCapsule(320, 50);
             }
 
-            private static Sprite CreateCapsule(int width, int height, bool report)
+            private static Sprite CreateCapsule(int width, int height)
             {
-                const float border = 2.6f;
                 const float padding = 1.5f;
                 var texture = new Texture2D(width, height, TextureFormat.RGBA32, false)
                 {
@@ -232,16 +265,9 @@ namespace FuckAllCheatersMenu
                 var pixels = new Color32[width * height];
                 float radius = height * 0.5f - padding;
                 float segment = width * 0.5f - height * 0.5f;
-                Color bottom = report ? new Color32(25, 12, 16, 248) : new Color32(10, 8, 11, 248);
-                Color top = report ? new Color32(42, 19, 24, 248) : new Color32(30, 20, 25, 248);
-                Color rimBottom = new Color32(78, 15, 26, 255);
-                Color rimTop = new Color32(136, 32, 48, 255);
 
                 for (int y = 0; y < height; y++)
                 {
-                    float t = (y + 0.5f) / height;
-                    Color fill = Color.Lerp(bottom, top, t);
-                    Color rim = Color.Lerp(rimBottom, rimTop, t);
                     float py = y + 0.5f - height * 0.5f;
 
                     for (int x = 0; x < width; x++)
@@ -249,10 +275,7 @@ namespace FuckAllCheatersMenu
                         float px = Mathf.Max(0f, Mathf.Abs(x + 0.5f - width * 0.5f) - segment);
                         float distance = Mathf.Sqrt(px * px + py * py) - radius;
                         float coverage = Mathf.Clamp01(0.5f - distance);
-                        float edge = Mathf.Clamp01(distance + border + 0.5f);
-                        Color color = Color.Lerp(fill, rim, edge);
-                        color.a *= coverage;
-                        pixels[y * width + x] = color;
+                        pixels[y * width + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(coverage * 255f));
                     }
                 }
 
@@ -267,6 +290,7 @@ namespace FuckAllCheatersMenu
                 DestroyArtwork(Full);
                 DestroyArtwork(Compact);
                 DestroyArtwork(Report);
+                UnityEngine.Object.Destroy(Overlay);
             }
 
             private static void DestroyArtwork(Sprite sprite)

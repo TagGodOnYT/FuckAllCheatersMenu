@@ -9,16 +9,19 @@ namespace FuckAllCheatersMenu
     {
         private readonly AntiCheatMonitor _monitor;
         private readonly Dictionary<VRRig, PlayerNameplate> _plates = new();
+        private readonly Dictionary<VRRig, FlaggedPlayerOutline?> _outlines = new();
         private readonly HashSet<VRRig> _seen = new();
         private readonly List<VRRig> _remove = new();
-        private readonly List<Vector3> _headPositions = new();
-        private readonly RaycastHit[] _occlusionHits = new RaycastHit[32];
+        private readonly RaycastHit[] _occlusionHits = new RaycastHit[64];
         private Font? _font;
         private PlayerNameplate.Artwork? _artwork;
+        private Material? _outlineMaterial;
+        private bool _outlineShaderChecked;
         private const float MaxDistance = 60f;
         private float _nextReportRefresh;
         public bool Enabled { get; private set; } = true;
         public bool ShowStats { get; private set; } = true;
+        public bool ShowOutlines { get; private set; } = true;
 
         public PlayerNameplates(AntiCheatMonitor monitor)
         {
@@ -30,22 +33,31 @@ namespace FuckAllCheatersMenu
             manager.Register("Player Inspector", new MenuEntry("Player Nameplates", () =>
             {
                 Enabled = !Enabled;
-
                 if (!Enabled)
                 {
-                    Dispose();
+                    ClearPlates();
                 }
+                _nextReportRefresh = 0f;
             }, () => Enabled));
             manager.Register("Player Inspector", new MenuEntry("Player Stats", () => ShowStats = !ShowStats, () => ShowStats));
+            manager.Register("Player Inspector", new MenuEntry("AC Red Outline", () =>
+            {
+                ShowOutlines = !ShowOutlines;
+                if (!ShowOutlines)
+                {
+                    ClearOutlines();
+                }
+                _nextReportRefresh = 0f;
+            }, () => ShowOutlines));
         }
 
         public void Tick(float deltaTime)
         {
             var camera = Camera.main;
 
-            if (!Enabled || !PhotonNetwork.InRoom || camera == null || VRRigCache.Instance == null)
+            if ((!Enabled && !ShowOutlines) || !PhotonNetwork.InRoom || camera == null || VRRigCache.Instance == null)
             {
-                if (_plates.Count > 0)
+                if (_plates.Count > 0 || _outlines.Count > 0)
                 {
                     Dispose();
                 }
@@ -53,7 +65,7 @@ namespace FuckAllCheatersMenu
                 return;
             }
 
-            if (_font == null)
+            if (Enabled && _font == null)
             {
                 _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             }
@@ -65,19 +77,9 @@ namespace FuckAllCheatersMenu
                 _nextReportRefresh = Time.unscaledTime + 1f;
             }
 
-            _headPositions.Clear();
-            foreach (RigContainer container in VRRigCache.ActiveRigContainers)
+            if (!ShowOutlines || !_monitor.ShowReports)
             {
-                if (container != null && container.Initialized && container.Rig != null &&
-                    !container.Rig.isLocal && container.Rig.gameObject.activeInHierarchy &&
-                    !container.Rig.IsPlayerMeshHidden && container.Rig.headMesh != null)
-                {
-                    Vector3 head = container.Rig.headMesh.transform.position;
-                    if (IsFinite(head))
-                    {
-                        _headPositions.Add(head);
-                    }
-                }
+                ClearOutlines();
             }
 
             foreach (RigContainer container in VRRigCache.ActiveRigContainers)
@@ -95,7 +97,6 @@ namespace FuckAllCheatersMenu
                 }
 
                 var owner = rig.Creator;
-
                 if (owner == null || owner.IsLocal || string.IsNullOrEmpty(owner.UserId))
                 {
                     continue;
@@ -110,26 +111,61 @@ namespace FuckAllCheatersMenu
                 }
 
                 _seen.Add(rig);
-
                 bool refreshPlayerReport = refreshReports;
-                if (!_plates.TryGetValue(rig, out var plate))
+                PlayerNameplate? plate = null;
+                if (Enabled && _font != null)
                 {
-                    _artwork ??= new PlayerNameplate.Artwork();
-                    plate = new PlayerNameplate(_font, _artwork);
-                    _plates.Add(rig, plate);
-                    refreshPlayerReport = true;
+                    if (!_plates.TryGetValue(rig, out plate))
+                    {
+                        _artwork ??= new PlayerNameplate.Artwork();
+                        plate = new PlayerNameplate(_font, _artwork);
+                        _plates.Add(rig, plate);
+                        refreshPlayerReport = true;
+                    }
                 }
 
-                // Move the local plate in front of avatar geometry along its view ray.
-                // It remains a normal depth-tested world-space canvas.
-                string nickname = AntiCheatMonitor.Clean(owner.SanitizedNickName ?? owner.NickName ?? "Player", 32);
                 var report = refreshPlayerReport ? _monitor.GetReport(owner.UserId) : null;
-                float depthRatio = GetAvatarClearance(camera, offset);
-                plate.Update(position, camera, nickname, report, refreshPlayerReport, ShowStats, container.PlayerStats, deltaTime, depthRatio);
+                if (plate != null)
+                {
+                    string nickname = AntiCheatMonitor.Clean(owner.SanitizedNickName ?? owner.NickName ?? "Player", 32);
+                    bool visible = HasMapLineOfSight(camera.transform.position, offset) &&
+                        HasMapLineOfSight(camera.transform.position, offset - Vector3.up * 0.32f);
+                    plate.Update(position, camera, nickname, report, refreshPlayerReport, ShowStats, container.PlayerStats, deltaTime, visible);
+                }
+
+                if (ShowOutlines && _monitor.ShowReports)
+                {
+                    if (refreshPlayerReport)
+                    {
+                        if (report != null)
+                        {
+                            if (!_outlines.ContainsKey(rig))
+                            {
+                                if (!_outlineShaderChecked)
+                                {
+                                    _outlineShaderChecked = true;
+                                    _outlineMaterial = FlaggedPlayerOutline.CreateMaterial();
+                                }
+
+                                _outlines.Add(rig, _outlineMaterial != null
+                                    ? FlaggedPlayerOutline.TryCreate(rig, _outlineMaterial) : null);
+                            }
+                        }
+                        else if (_outlines.TryGetValue(rig, out var oldOutline))
+                        {
+                            oldOutline?.Dispose();
+                            _outlines.Remove(rig);
+                        }
+                    }
+
+                    if (_outlines.TryGetValue(rig, out var outline) && outline != null)
+                    {
+                        outline.Tick(camera);
+                    }
+                }
             }
 
             _remove.Clear();
-
             foreach (var pair in _plates)
             {
                 if (pair.Key == null || !_seen.Contains(pair.Key))
@@ -143,65 +179,50 @@ namespace FuckAllCheatersMenu
             {
                 _plates.Remove(rig);
             }
+
+            _remove.Clear();
+            foreach (var pair in _outlines)
+            {
+                if (pair.Key == null || !_seen.Contains(pair.Key))
+                {
+                    pair.Value?.Dispose();
+                    _remove.Add(pair.Key);
+                }
+            }
+
+            foreach (VRRig rig in _remove)
+            {
+                _outlines.Remove(rig);
+            }
         }
 
-        private float GetAvatarClearance(Camera camera, Vector3 offset)
+        // Only map collision geometry occludes the plate. Avatar meshes and their
+        // cosmetics are ignored; the actual plate never moves toward the camera.
+        private bool HasMapLineOfSight(Vector3 origin, Vector3 offset)
         {
             float distance = offset.magnitude;
-            float minimumDistance = Mathf.Max(0.45f, camera.nearClipPlane + 0.12f);
-            if (distance <= minimumDistance)
+            if (distance <= 0.01f)
             {
-                return 1f;
+                return true;
             }
 
-            Vector3 direction = offset / distance;
-            float depth = distance - Mathf.Min(0.65f, distance * 0.4f);
-
-            // Clear intervening heads too, without changing the projected anchor.
-            foreach (Vector3 head in _headPositions)
-            {
-                Vector3 relative = head - camera.transform.position;
-                float along = Vector3.Dot(relative, direction);
-                if (along <= 0f || along >= distance + 0.6f)
-                {
-                    continue;
-                }
-
-                float side = (relative - direction * along).sqrMagnitude;
-                if (side <= 0.65f * 0.65f)
-                {
-                    depth = Mathf.Min(depth, along - 0.65f);
-                }
-            }
-
-            depth = Mathf.Clamp(depth, minimumDistance, distance);
-            if (depth >= distance - 0.01f)
-            {
-                return 1f;
-            }
-
-            // Do not cross map collision geometry to reach the foreground.
-            // Full buffers are ambiguous: retain the original depth in that case.
-            int count = Physics.RaycastNonAlloc(camera.transform.position, direction, _occlusionHits,
+            int count = Physics.RaycastNonAlloc(origin, offset / distance, _occlusionHits,
                 distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
             if (count == _occlusionHits.Length)
             {
-                return 1f;
+                return false;
             }
 
             for (int i = 0; i < count; i++)
             {
-                var hit = _occlusionHits[i];
-                if (hit.distance < depth || hit.collider == null ||
-                    hit.collider.GetComponentInParent<VRRig>() != null)
+                var collider = _occlusionHits[i].collider;
+                if (collider != null && collider.GetComponentInParent<VRRig>() == null)
                 {
-                    continue;
+                    return false;
                 }
-
-                depth = Mathf.Max(depth, Mathf.Min(distance, hit.distance + 0.04f));
             }
 
-            return depth / distance;
+            return true;
         }
 
         private static bool IsFinite(Vector3 value)
@@ -211,7 +232,7 @@ namespace FuckAllCheatersMenu
                 !float.IsNaN(value.z) && !float.IsInfinity(value.z);
         }
 
-        public void Dispose()
+        private void ClearPlates()
         {
             foreach (var plate in _plates.Values)
             {
@@ -219,11 +240,34 @@ namespace FuckAllCheatersMenu
             }
 
             _plates.Clear();
-            _seen.Clear();
-            _remove.Clear();
-            _headPositions.Clear();
             _artwork?.Dispose();
             _artwork = null;
+        }
+
+        private void ClearOutlines()
+        {
+            foreach (var outline in _outlines.Values)
+            {
+                outline?.Dispose();
+            }
+
+            _outlines.Clear();
+
+            if (_outlineMaterial != null)
+            {
+                UnityEngine.Object.Destroy(_outlineMaterial);
+                _outlineMaterial = null;
+            }
+
+            _outlineShaderChecked = false;
+        }
+
+        public void Dispose()
+        {
+            ClearPlates();
+            ClearOutlines();
+            _seen.Clear();
+            _remove.Clear();
             _nextReportRefresh = 0f;
         }
     }
