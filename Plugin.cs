@@ -3,13 +3,15 @@ using UnityEngine;
 
 namespace FuckAllCheatersMenu
 {
-    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.5.0")]
+    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.6.0")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private WristMenu? _menu;
         private readonly ModuleManager _modules = new ModuleManager();
         private LocalDiagnostics _diagnostics = null!;
         private LocalMenuSettings _settings = null!;
+        private AntiCheatMonitor? _reportMonitor;
+        private PlayerNameplates? _nameplates;
         private Vector3 _mountOffset;
         private Vector3 _mountEuler;
 
@@ -27,6 +29,10 @@ namespace FuckAllCheatersMenu
             _settings = new LocalMenuSettings(Config);
             _modules.AddModule(_diagnostics);
             _modules.AddModule(_settings);
+            _reportMonitor = new AntiCheatMonitor(message => Logger.LogInfo(message));
+            _nameplates = new PlayerNameplates(_reportMonitor);
+            _modules.AddModule(_nameplates);
+            _modules.AddModule(_reportMonitor);
             CreateMenu();
             Logger.LogInfo("Wrist menu initialized. Click the left thumbstick to toggle.");
         }
@@ -52,6 +58,8 @@ namespace FuckAllCheatersMenu
         {
             _menu?.Dispose();
             _menu = null;
+            _nameplates?.Dispose();
+            _reportMonitor?.Dispose();
         }
     }
 }
