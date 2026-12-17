@@ -52,6 +52,20 @@ namespace FuckAllCheatersMenu
         private static readonly Color ActiveColor = new Color32(36, 121, 88, 255);
         private static readonly Color LabelColor = new Color32(244, 233, 239, 255);
 
+        private Color CurrentAccent => _settings.ColorTheme switch
+        {
+            1 => new Color32(90, 156, 206, 255),
+            2 => new Color32(169, 100, 211, 255),
+            _ => HeaderColor
+        };
+
+        private Color CurrentRim => _settings.ColorTheme switch
+        {
+            1 => new Color32(47, 78, 105, 255),
+            2 => new Color32(84, 44, 111, 255),
+            _ => RimColor
+        };
+
         public bool IsAlive => _root != null;
 
         public WristMenu(ModuleManager modules, LocalDiagnostics diagnostics, LocalMenuSettings settings, Vector3 mountOffset, Vector3 mountEuler, Action<string> log)
@@ -173,6 +187,12 @@ namespace FuckAllCheatersMenu
             {
                 InitializeMaterials();
             }
+            else
+            {
+                // Theme changes only swap shared materials. Geometry persists.
+                Paint(_rimRenderer, CurrentRim);
+                Paint(_headerRenderer, CurrentAccent);
+            }
 
             _canvas.worldCamera = Camera.main;
             _root.SetActive(true);
@@ -215,7 +235,7 @@ namespace FuckAllCheatersMenu
 
                 bool touching = i == touch;
                 bool? toggle = entry.IsEnabled?.Invoke();
-                Color color = touching ? PressedColor
+                Color color = touching ? CurrentAccent
                     : toggle.HasValue ? (toggle.Value ? ActiveColor : OffColor) : ButtonColor;
 
                 button.MoveCap(touching);
@@ -459,9 +479,9 @@ namespace FuckAllCheatersMenu
                 throw new InvalidOperationException("FACM could not find a supported URP mesh shader.");
             }
 
-            Paint(_rimRenderer, RimColor);
+            Paint(_rimRenderer, CurrentRim);
             Paint(_bodyRenderer, BodyColor);
-            Paint(_headerRenderer, HeaderColor);
+            Paint(_headerRenderer, CurrentAccent);
             Paint(_pointer.GetComponent<Renderer>(), LabelColor);
 
             for (int i = 0; i < _buttons.Length; i++)

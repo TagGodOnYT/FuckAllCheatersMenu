@@ -7,10 +7,12 @@ namespace FuckAllCheatersMenu
         private readonly ConfigEntry<bool> _pointer;
         private readonly ConfigEntry<bool> _rightHand;
         private readonly ConfigEntry<bool> _holdSecondary;
+        private readonly ConfigEntry<int> _colorTheme;
 
         public bool ShowPointer => _pointer.Value;
         public bool RightHandMenu => _rightHand.Value;
         public bool HoldSecondaryToOpen => _holdSecondary.Value;
+        public int ColorTheme => _colorTheme.Value;
 
         public LocalMenuSettings(ConfigFile config)
         {
@@ -18,6 +20,8 @@ namespace FuckAllCheatersMenu
             _rightHand = config.Bind("Menu", "RightHand", false, "Attach the menu to your right hand.");
             _holdSecondary = config.Bind("Menu", "HoldSecondaryToOpen", true,
                 "Hold Y (or B for right-hand mode) to show the menu; stick click / F8 still toggle.");
+            _colorTheme = config.Bind("Menu", "ColorTheme", 0,
+                "Menu theme: 0=Crimson, 1=Steel, 2=Violet.");
         }
 
         public void Register(ModuleManager manager)
@@ -34,6 +38,16 @@ namespace FuckAllCheatersMenu
             {
                 _holdSecondary.Value = !_holdSecondary.Value;
             }, () => HoldSecondaryToOpen));
+            manager.Register("Settings", new MenuEntry("Cycle Color Theme", () =>
+            {
+                _colorTheme.Value = (_colorTheme.Value + 1) % 3;
+                manager.Status = "Menu theme: " + (_colorTheme.Value switch
+                {
+                    1 => "Steel",
+                    2 => "Violet",
+                    _ => "Crimson"
+                });
+            }));
         }
 
         public void Tick(float deltaTime)
