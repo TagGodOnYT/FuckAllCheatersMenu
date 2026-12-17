@@ -22,11 +22,6 @@ namespace FuckAllCheatersMenu
             {
                 ShowFps = !ShowFps;
             }, () => ShowFps));
-            manager.Register("Diagnostics", new MenuEntry("Log FPS", () =>
-            {
-                _log(Fps > 0f ? $"Local FPS: {Fps:F0}" : "FPS unavailable");
-                manager.Status = "FPS logged";
-            }));
         }
 
         public void Tick(float deltaTime)

@@ -78,11 +78,6 @@ namespace FuckAllCheatersMenu
                 manager.Status = _movementChecks ? "Passive movement checks enabled" : "Movement checks disabled";
             }, () => _movementChecks));
 
-            manager.Register("Safety", new MenuEntry("Preview Notification", () =>
-            {
-                _hud.Show("FACM Safety Monitor", "Notifications are working in your VR view.", false);
-                manager.Status = "Preview sent";
-            }));
         }
 
         public void NetworkGuard(string reason, string? userId)

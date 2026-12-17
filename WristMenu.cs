@@ -16,11 +16,13 @@ namespace FuckAllCheatersMenu
         private readonly Canvas _canvas;
         private readonly Dictionary<Color, Material> _palette = new Dictionary<Color, Material>();
         private readonly Renderer _bodyRenderer;
+        private readonly Renderer _rimRenderer;
+        private readonly Renderer _headerRenderer;
         private readonly Action<string> _log;
         private Shader? _shader;
         private readonly Vector3 _mountOffset;
-        private readonly Quaternion _mountRotation;
-        private const int PageSize = 4;
+        private readonly Vector3 _mountEuler;
+        private const int PageSize = 8;
         private readonly Text _status;
         private readonly Text _pageLabel;
         private readonly PhysicalButton[] _buttons;
@@ -34,15 +36,21 @@ namespace FuckAllCheatersMenu
         private int _page;
         private int PageCount => Math.Max(1, (Entries.Count + PageSize - 1) / PageSize);
         private bool _open;
+        private bool _latchedOpen;
+        private bool _suppressHoldUntilRelease;
         private readonly MenuOpenInput _openInput;
         private bool _touchReady;
         private float _openedAt;
         private float _nextPressAt;
 
-        private static readonly Color BodyColor = Color.black;
-        private static readonly Color ButtonColor = Color.white;
-        private static readonly Color PressedColor = new Color32(220, 35, 35, 255);
-        private static readonly Color ActiveColor = new Color32(25, 200, 65, 255);
+        private static readonly Color BodyColor = new Color32(23, 18, 25, 255);
+        private static readonly Color RimColor = new Color32(90, 33, 49, 255);
+        private static readonly Color HeaderColor = new Color32(193, 48, 75, 255);
+        private static readonly Color ButtonColor = new Color32(49, 38, 48, 255);
+        private static readonly Color OffColor = new Color32(75, 38, 46, 255);
+        private static readonly Color PressedColor = new Color32(202, 52, 78, 255);
+        private static readonly Color ActiveColor = new Color32(36, 121, 88, 255);
+        private static readonly Color LabelColor = new Color32(244, 233, 239, 255);
 
         public bool IsAlive => _root != null;
 
@@ -54,29 +62,39 @@ namespace FuckAllCheatersMenu
             _diagnostics = diagnostics;
             _settings = settings;
             _mountOffset = mountOffset;
-            // The panel face points along the hand's +X axis; its top points along +Z.
-            _mountRotation = Quaternion.LookRotation(Vector3.left, Vector3.forward)
-                * Quaternion.Euler(mountEuler);
+            _mountEuler = mountEuler;
 
-            _root = new GameObject("FACM Physical Menu");
+            // Template-inspired layout: a larger 8-row grid, persistent geometry,
+            // per-category navigation, configurable handedness and menu palette.
+            _root = new GameObject("FACM Template-Style Menu");
             _root.SetActive(false);
 
-            _bodyRenderer = CreateCube("Body", new Vector3(0f, 0f, 0.007f),
-                new Vector3(0.222f, 0.282f, 0.014f)).GetComponent<Renderer>();
+            _rimRenderer = CreateCube("Frame Rim", new Vector3(0f, 0f, 0.011f),
+                new Vector3(0.287f, 0.459f, 0.013f)).GetComponent<Renderer>();
+            _bodyRenderer = CreateCube("Menu Background", new Vector3(0f, 0f, 0.007f),
+                new Vector3(0.277f, 0.450f, 0.014f)).GetComponent<Renderer>();
+            _headerRenderer = CreateCube("Header Accent", new Vector3(0f, 0.217f, -0.002f),
+                new Vector3(0.253f, 0.003f, 0.002f)).GetComponent<Renderer>();
 
             var labelObject = new GameObject("Labels", typeof(RectTransform), typeof(Canvas));
             labelObject.transform.SetParent(_root.transform, false);
             labelObject.transform.localPosition = new Vector3(0f, 0f, -0.0015f);
             labelObject.transform.localScale = Vector3.one * 0.001f;
-            ((RectTransform)labelObject.transform).sizeDelta = new Vector2(222f, 282f);
+            ((RectTransform)labelObject.transform).sizeDelta = new Vector2(277f, 450f);
             _canvas = labelObject.GetComponent<Canvas>();
             _canvas.renderMode = RenderMode.WorldSpace;
 
             var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            AddText("FACM", 116f, 22, font);
-            _pageLabel = AddText("Page 1 / 1", 90f, 13, font);
-            _status = AddText("Ready", -130f, 11, font);
-            _status.rectTransform.sizeDelta = new Vector2(204f, 18f);
+            Text heading = AddText("F A C M", 194f, 25, font);
+            heading.fontStyle = FontStyle.Bold;
+            heading.color = LabelColor;
+            heading.rectTransform.sizeDelta = new Vector2(252f, 38f);
+            _pageLabel = AddText("HOME    1 / 1", 162f, 14, font);
+            _pageLabel.color = new Color32(205, 141, 157, 255);
+            _pageLabel.rectTransform.sizeDelta = new Vector2(254f, 23f);
+            _status = AddText("Ready", -208f, 12, font);
+            _status.color = new Color32(189, 161, 173, 255);
+            _status.rectTransform.sizeDelta = new Vector2(254f, 23f);
 
             BuildHome();
 
@@ -84,16 +102,16 @@ namespace FuckAllCheatersMenu
 
             for (int i = 0; i < PageSize; i++)
             {
-                _buttons[i] = CreateButton(0f, 54f - i * 40f, 198f, 32f, font);
+                _buttons[i] = CreateButton(0f, 135f - i * 36f, 249f, 31f, font);
             }
 
-            _buttons[PageSize] = CreateButton(-52f, -104f, 94f, 27f, font);
-            _buttons[PageSize + 1] = CreateButton(52f, -104f, 94f, 27f, font);
-            _buttons[PageSize + 2] = CreateButton(-78f, 116f, 44f, 24f, font);
+            _buttons[PageSize] = CreateButton(-91f, -171f, 73f, 27f, font);
+            _buttons[PageSize + 1] = CreateButton(91f, -171f, 73f, 27f, font);
+            _buttons[PageSize + 2] = CreateButton(0f, -171f, 91f, 27f, font);
             RefreshPage();
 
             var pointer = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            pointer.name = "Right Index Fingertip Pointer";
+            pointer.name = "Opposite Index Fingertip Pointer";
             pointer.transform.SetParent(_root.transform, false);
             pointer.transform.localScale = Vector3.one * (PointerRadius * 2f);
             pointer.GetComponent<Collider>().enabled = false;
@@ -103,12 +121,24 @@ namespace FuckAllCheatersMenu
 
         public void Tick()
         {
-            var right = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
+            bool rightHandMenu = _settings.RightHandMenu;
+            var pointerController = InputDevices.GetDeviceAtXRNode(rightHandMenu ? XRNode.LeftHand : XRNode.RightHand);
 
             if (_openInput.ConsumeToggle())
             {
-                SetOpen(!_open);
-                _log("FACM wrist menu toggle received: " + (_open ? "OPEN" : "CLOSED"));
+                _latchedOpen = !_latchedOpen;
+                _log("FACM wrist menu toggle received: " + (_latchedOpen ? "OPEN" : "CLOSED"));
+            }
+
+            bool heldSecondary = _settings.HoldSecondaryToOpen && IsSecondaryHeld(rightHandMenu);
+            if (!heldSecondary)
+            {
+                _suppressHoldUntilRelease = false;
+            }
+            bool requestedOpen = _latchedOpen || (heldSecondary && !_suppressHoldUntilRelease);
+            if (requestedOpen != _open)
+            {
+                SetOpen(requestedOpen);
             }
             if (!_open)
             {
@@ -116,24 +146,28 @@ namespace FuckAllCheatersMenu
             }
 
             var tagger = GorillaTagger.Instance;
+            Transform? wrist = tagger == null ? null :
+                (rightHandMenu ? tagger.rightHandTransform : tagger.leftHandTransform);
 
-            if (tagger == null || tagger.leftHandTransform == null)
+            if (wrist == null)
             {
                 _root.SetActive(false);
                 _touchReady = false;
                 return;
             }
 
-            Transform wrist = tagger.leftHandTransform;
             Transform panel = _root.transform;
-
             if (panel.parent != wrist)
             {
                 panel.SetParent(wrist, false);
-                panel.localPosition = _mountOffset;
-                panel.localRotation = _mountRotation;
-                panel.localScale = Vector3.one;
             }
+
+            Vector3 mount = _mountOffset;
+            panel.localPosition = new Vector3(rightHandMenu ? -mount.x : mount.x, mount.y, mount.z);
+            panel.localRotation = Quaternion.LookRotation(
+                rightHandMenu ? Vector3.right : Vector3.left, Vector3.forward)
+                * Quaternion.Euler(_mountEuler);
+            panel.localScale = Vector3.one;
 
             if (_shader == null)
             {
@@ -151,7 +185,7 @@ namespace FuckAllCheatersMenu
             }
 
             int touch = -1;
-            bool hasPointer = TryGetIndexTip(tagger, out Vector3 tip);
+            bool hasPointer = TryGetIndexTip(tagger, rightHandMenu, out Vector3 tip);
             _pointer.gameObject.SetActive(hasPointer && _settings.ShowPointer);
 
             if (hasPointer)
@@ -182,11 +216,11 @@ namespace FuckAllCheatersMenu
                 bool touching = i == touch;
                 bool? toggle = entry.IsEnabled?.Invoke();
                 Color color = touching ? PressedColor
-                    : toggle.HasValue ? (toggle.Value ? ActiveColor : PressedColor) : ButtonColor;
+                    : toggle.HasValue ? (toggle.Value ? ActiveColor : OffColor) : ButtonColor;
 
                 button.MoveCap(touching);
                 Paint(button.Renderer, color);
-                button.Label.color = touching || toggle == false ? Color.white : Color.black;
+                button.Label.color = LabelColor;
                 button.SetLabel(entry.Name + (toggle.HasValue ? (toggle.Value ? ": ON" : ": OFF") : ""));
             }
 
@@ -218,9 +252,9 @@ namespace FuckAllCheatersMenu
                 }
 
                 _nextPressAt = now + ButtonCooldown;
-                if (right.isValid)
+                if (pointerController.isValid)
                 {
-                    right.SendHapticImpulse(0, 0.18f, 0.04f);
+                    pointerController.SendHapticImpulse(0, 0.18f, 0.04f);
                 }
                 try
                 {
@@ -234,18 +268,27 @@ namespace FuckAllCheatersMenu
             }
         }
 
-        private static bool TryGetIndexTip(GorillaTagger tagger, out Vector3 tip)
+        private static bool TryGetIndexTip(GorillaTagger tagger, bool menuOnRight, out Vector3 tip)
         {
             tip = Vector3.zero;
             var rig = tagger.offlineVRRig;
-
-            if (rig == null || rig.rightIndex == null)
+            if (rig == null)
             {
                 return false;
             }
 
-            Transform distal = rig.rightIndex.fingerBone3;
-            Transform middle = rig.rightIndex.fingerBone2;
+            Transform? distal = null;
+            Transform? middle = null;
+            if (menuOnRight && rig.leftIndex != null)
+            {
+                distal = rig.leftIndex.fingerBone3;
+                middle = rig.leftIndex.fingerBone2;
+            }
+            else if (!menuOnRight && rig.rightIndex != null)
+            {
+                distal = rig.rightIndex.fingerBone3;
+                middle = rig.rightIndex.fingerBone2;
+            }
 
             if (distal == null || middle == null)
             {
@@ -254,13 +297,25 @@ namespace FuckAllCheatersMenu
 
             Vector3 direction = distal.position - middle.position;
             tip = distal.position;
-
             if (direction.sqrMagnitude > 0.000001f)
             {
                 tip += direction.normalized * FingertipOffset;
             }
-
             return true;
+        }
+
+        private static bool IsSecondaryHeld(bool rightHandMenu)
+        {
+            try
+            {
+                ControllerInputPoller? poller = ControllerInputPoller.instance;
+                return poller != null && (rightHandMenu ?
+                    poller.rightControllerSecondaryButton : poller.leftControllerSecondaryButton);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
         }
 
         private void SetOpen(bool open)
@@ -269,6 +324,13 @@ namespace FuckAllCheatersMenu
             _root.SetActive(false);
             _touchReady = false;
             _openedAt = Time.unscaledTime;
+        }
+
+        private void CloseMenu()
+        {
+            _latchedOpen = false;
+            _suppressHoldUntilRelease = true;
+            SetOpen(false);
         }
 
         private void BuildHome()
@@ -281,7 +343,7 @@ namespace FuckAllCheatersMenu
                 entries.Add(new MenuEntry(category.Name, () => OpenCategory(selected)));
             }
 
-            entries.Add(new MenuEntry("Close Menu", () => SetOpen(false)));
+            entries.Add(new MenuEntry("Close Menu", CloseMenu));
             _homeEntries = entries.ToArray();
         }
 
@@ -303,7 +365,7 @@ namespace FuckAllCheatersMenu
         {
             var entries = Entries;
             _page = Mathf.Clamp(_page, 0, PageCount - 1);
-            _pageLabel.text = $"{_category?.Name ?? "Home"} | {_page + 1}/{PageCount}";
+            _pageLabel.text = $"{(_category?.Name ?? "HOME").ToUpperInvariant()}    {_page + 1} / {PageCount}";
 
             for (int i = 0; i < PageSize; i++)
             {
@@ -311,9 +373,9 @@ namespace FuckAllCheatersMenu
                 _buttons[i].Bind(index < entries.Count ? entries[index] : null);
             }
 
-            _buttons[PageSize].Bind(PageCount > 1 ? new MenuEntry("< Prev", () => ChangePage(-1)) : null);
-            _buttons[PageSize + 1].Bind(PageCount > 1 ? new MenuEntry("Next >", () => ChangePage(1)) : null);
-            _buttons[PageSize + 2].Bind(_category != null ? new MenuEntry("Back", () => OpenCategory(null)) : null);
+            _buttons[PageSize].Bind(PageCount > 1 ? new MenuEntry("< PREV", () => ChangePage(-1)) : null);
+            _buttons[PageSize + 1].Bind(PageCount > 1 ? new MenuEntry("NEXT >", () => ChangePage(1)) : null);
+            _buttons[PageSize + 2].Bind(_category != null ? new MenuEntry("HOME", () => OpenCategory(null)) : null);
         }
 
         private void ChangePage(int direction)
@@ -328,13 +390,13 @@ namespace FuckAllCheatersMenu
             var cap = CreateCube("Physical Button",
                 new Vector3(x * 0.001f, y * 0.001f, -0.010f),
                 new Vector3(width * 0.001f, height * 0.001f, 0.020f));
-            var text = AddText("", y, width < 100f ? 14 : 17, font);
+            var text = AddText("", y, width < 110f ? 13 : 17, font);
             text.rectTransform.anchoredPosition = new Vector2(x, y);
             text.rectTransform.sizeDelta = new Vector2(width - 8f, height - 4f);
             text.resizeTextForBestFit = true;
             text.resizeTextMinSize = 10;
             text.resizeTextMaxSize = text.fontSize;
-            text.color = Color.black;
+            text.color = LabelColor;
             return new PhysicalButton(cap, text);
         }
 
@@ -346,10 +408,9 @@ namespace FuckAllCheatersMenu
             cube.transform.localPosition = position;
             cube.transform.localScale = size;
 
-            // Retain the box as a geometric hit volume, but do not let it
-            // collide with locomotion or any other game object.
+            // Geometry is touch-tested locally. Never feed the physical
+            // collision system with menu meshes.
             cube.GetComponent<BoxCollider>().enabled = false;
-            // Preserve the primitive's box collider as the local hit volume.
             var mesh = RoundedBox.Create(size, name == "Body" ? 0.005f : 0.0035f);
             cube.GetComponent<MeshFilter>().sharedMesh = mesh;
             _meshes.Add(mesh);
@@ -398,8 +459,10 @@ namespace FuckAllCheatersMenu
                 throw new InvalidOperationException("FACM could not find a supported URP mesh shader.");
             }
 
+            Paint(_rimRenderer, RimColor);
             Paint(_bodyRenderer, BodyColor);
-            Paint(_pointer.GetComponent<Renderer>(), Color.white);
+            Paint(_headerRenderer, HeaderColor);
+            Paint(_pointer.GetComponent<Renderer>(), LabelColor);
 
             for (int i = 0; i < _buttons.Length; i++)
             {
