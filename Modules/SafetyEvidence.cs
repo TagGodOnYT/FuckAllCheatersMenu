@@ -284,7 +284,10 @@ namespace FuckAllCheatersMenu
                 // no executable contents. Strip all newlines/control characters.
                 if (File.Exists(_path) && new FileInfo(_path).Length > 4 * 1024 * 1024)
                 {
-                    File.Move(_path, _path + ".previous", true);
+                    // Unity's Mono runtime is not guaranteed to implement
+                    // File.Move(source, destination, overwrite).
+                    File.Copy(_path, _path + ".previous", true);
+                    File.Delete(_path);
                 }
 
                 if (!File.Exists(_path))
