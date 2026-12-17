@@ -1,303 +1,214 @@
 using System;
-using System.Collections.Generic;
 using System.Reflection;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace FuckAllCheatersMenu
 {
-    // Local visual indicator only. A report is an observation, not proof of cheating.
-    // Generate silhouette edges instead of painting the entire avatar red.
+    // Local GPU skinned-mesh outline. No CPU silhouette extraction.
     internal sealed class FlaggedPlayerOutline : IDisposable
     {
         private const int MaxVertices = 24000;
-        private const int MaxIndices = 120000;
-        private const int MaxSegments = 4096;
+        private const int MaxSubmeshes = 8;
+        private const int StencilBit = 128;
         private static readonly FieldInfo? MainSkin = typeof(VRRig).GetField("mainSkin",
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 
         private readonly SkinnedMeshRenderer _source;
+        private readonly Mesh _sourceMesh;
         private readonly GameObject _root;
-        private readonly Mesh _baked;
-        private readonly Mesh _mesh;
-        private readonly int[] _triangles;
-        private readonly Edge[] _edges;
-        private readonly bool[] _frontFaces;
-        private readonly Vector3[] _worldVertices;
-        private readonly List<Vector3> _localVertices = new();
-        private readonly List<Vector3> _vertices = new();
-        private readonly List<int> _indices = new();
-        private readonly List<Color32> _colors = new();
-        private float _nextUpdate;
-        private bool _failed;
+        private readonly Transform _rim;
+        private readonly Transform _glow;
+        private readonly Vector3 _meshCenter;
 
-        private struct Edge
+        internal sealed class Materials : IDisposable
         {
-            public int A;
-            public int B;
-            public int First;
-            public int Second;
+            internal readonly Material Mask;
+            internal readonly Material Glow;
+            internal readonly Material Rim;
+
+            internal Materials(Material mask, Material glow, Material rim)
+            {
+                Mask = mask;
+                Glow = glow;
+                Rim = rim;
+            }
+
+            public void Dispose()
+            {
+                UnityEngine.Object.Destroy(Mask);
+                UnityEngine.Object.Destroy(Glow);
+                UnityEngine.Object.Destroy(Rim);
+            }
         }
 
-        private FlaggedPlayerOutline(SkinnedMeshRenderer source, Mesh baked, Material material)
+        private FlaggedPlayerOutline(SkinnedMeshRenderer source, Materials materials)
         {
             _source = source;
-            _baked = baked;
-            _triangles = baked.triangles;
-            Vector3[] vertices = baked.vertices;
-            _edges = BuildEdges(vertices, _triangles);
-            _worldVertices = new Vector3[vertices.Length];
-            _frontFaces = new bool[_triangles.Length / 3];
-
-            _mesh = new Mesh { name = "FACM AC outline" };
-            _mesh.MarkDynamic();
-            _root = new GameObject("FACM AC report outline", typeof(MeshFilter), typeof(MeshRenderer));
+            _sourceMesh = source.sharedMesh;
+            _meshCenter = _sourceMesh.bounds.center;
+            _root = new GameObject("FACM flagged mesh outline");
             _root.SetActive(false);
-            _root.GetComponent<MeshFilter>().sharedMesh = _mesh;
-            var renderer = _root.GetComponent<MeshRenderer>();
-            renderer.sharedMaterial = material;
-            renderer.shadowCastingMode = ShadowCastingMode.Off;
-            renderer.receiveShadows = false;
-            renderer.allowOcclusionWhenDynamic = false;
+            _root.transform.SetParent(source.transform.parent, false);
+            CreateSkinnedCopy("Stencil Mask", materials.Mask);
+            _glow = CreateSkinnedCopy("Soft Red Glow", materials.Glow).transform;
+            _rim = CreateSkinnedCopy("Red Outline", materials.Rim).transform;
         }
 
-        public static Material? CreateMaterial()
+        public static Materials? CreateMaterials()
         {
-            var shader = Shader.Find("Hidden/Internal-Colored");
-            if (shader == null || !shader.isSupported)
+            // UI/Default has configurable stencil and ColorMask in the player build.
+            // No Unity Editor or external compiled shader bundle required.
+            Shader shader = Shader.Find("UI/Default");
+            if (shader == null || !shader.isSupported ||
+                !shader.HasProperty("_Stencil") || !shader.HasProperty("_StencilComp") ||
+                !shader.HasProperty("_StencilOp") || !shader.HasProperty("_ColorMask"))
             {
                 return null;
             }
 
+            Material? mask = null;
+            Material? glow = null;
+            Material? rim = null;
+            try
+            {
+                mask = MakeMaterial(shader, "FACM silhouette stencil", Color.white, 4890,
+                    CompareFunction.Always, StencilOp.Replace, 0);
+                glow = MakeMaterial(shader, "FACM soft red halo", new Color32(255, 24, 45, 74), 4891,
+                    CompareFunction.NotEqual, StencilOp.Keep, 15);
+                rim = MakeMaterial(shader, "FACM red mesh outline", new Color32(255, 34, 48, 245), 4892,
+                    CompareFunction.NotEqual, StencilOp.Keep, 15);
+                return new Materials(mask, glow, rim);
+            }
+            catch (Exception)
+            {
+                if (mask != null) UnityEngine.Object.Destroy(mask);
+                if (glow != null) UnityEngine.Object.Destroy(glow);
+                if (rim != null) UnityEngine.Object.Destroy(rim);
+                return null;
+            }
+        }
+
+        private static Material MakeMaterial(Shader shader, string name, Color color, int queue,
+            CompareFunction compare, StencilOp operation, int colorMask)
+        {
             var material = new Material(shader)
             {
-                name = "FACM AC report red outline",
-                renderQueue = 5000
+                name = name,
+                renderQueue = queue
             };
-
-            material.SetColor("_Color", Color.white);
-            material.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-            material.SetInt("_DstBlend", (int)BlendMode.OneMinusSrcAlpha);
-            material.SetInt("_Cull", (int)CullMode.Off);
-            material.SetInt("_ZWrite", 0);
-            material.SetInt("_ZTest", (int)CompareFunction.Always);
+            material.SetTexture("_MainTex", Texture2D.whiteTexture);
+            material.SetColor("_Color", color);
+            material.SetInt("_Stencil", StencilBit);
+            material.SetInt("_StencilComp", (int)compare);
+            material.SetInt("_StencilOp", (int)operation);
+            material.SetInt("_StencilReadMask", StencilBit);
+            material.SetInt("_StencilWriteMask", operation == StencilOp.Replace ? StencilBit : 0);
+            material.SetInt("_ColorMask", colorMask);
+            material.SetInt("unity_GUIZTestMode", (int)CompareFunction.Always);
+            material.DisableKeyword("UNITY_UI_ALPHACLIP");
             return material;
         }
 
-        public static FlaggedPlayerOutline? TryCreate(VRRig rig, Material material)
+        public static FlaggedPlayerOutline? TryCreate(VRRig rig, Materials materials)
         {
-            Mesh? baked = null;
             try
             {
-                var source = MainSkin?.GetValue(rig) as SkinnedMeshRenderer;
-                if (source == null)
+                SkinnedMeshRenderer? source = MainSkin?.GetValue(rig) as SkinnedMeshRenderer;
+                if (source == null || source.sharedMesh == null || !source.enabled)
                 {
-                    // Use just the main body, not a separate outline on every cosmetic.
+                    source = null;
                     float largest = 0f;
                     foreach (var candidate in rig.GetComponentsInChildren<SkinnedMeshRenderer>(false))
                     {
-                        if (candidate.sharedMesh == null || !candidate.enabled)
+                        if (candidate == null || !candidate.enabled || candidate.sharedMesh == null)
                         {
                             continue;
                         }
-
-                        float size = candidate.bounds.size.sqrMagnitude;
-                        if (size > largest)
+                        float area = candidate.bounds.size.sqrMagnitude;
+                        if (area > largest)
                         {
-                            largest = size;
+                            largest = area;
                             source = candidate;
                         }
                     }
                 }
 
                 if (source == null || source.sharedMesh == null ||
-                    source.sharedMesh.vertexCount > MaxVertices || source.sharedMesh.vertexCount < 3)
+                    source.sharedMesh.vertexCount < 3 || source.sharedMesh.vertexCount > MaxVertices ||
+                    source.sharedMesh.subMeshCount < 1 || source.sharedMesh.subMeshCount > MaxSubmeshes)
                 {
                     return null;
                 }
-
-                long indexCount = 0;
-                for (int i = 0; i < source.sharedMesh.subMeshCount; i++)
-                {
-                    indexCount += source.sharedMesh.GetIndexCount(i);
-                    if (indexCount > MaxIndices)
-                    {
-                        return null;
-                    }
-                }
-
-                baked = new Mesh { name = "FACM baked body" };
-                baked.MarkDynamic();
-                source.BakeMesh(baked);
-                if (baked.vertexCount < 3 || baked.vertexCount > MaxVertices)
-                {
-                    UnityEngine.Object.Destroy(baked);
-                    return null;
-                }
-
-                return new FlaggedPlayerOutline(source, baked, material);
+                return new FlaggedPlayerOutline(source, materials);
             }
             catch (Exception)
             {
-                if (baked != null)
-                {
-                    UnityEngine.Object.Destroy(baked);
-                }
                 return null;
             }
         }
 
-        private static Edge[] BuildEdges(Vector3[] vertices, int[] triangles)
+        private SkinnedMeshRenderer CreateSkinnedCopy(string name, Material material)
         {
-            var welded = new Dictionary<Vector3, int>();
-            var remap = new int[vertices.Length];
-            for (int i = 0; i < vertices.Length; i++)
-            {
-                if (!welded.TryGetValue(vertices[i], out int id))
-                {
-                    id = i;
-                    welded.Add(vertices[i], id);
-                }
-                remap[i] = id;
-            }
+            var copy = new GameObject(name, typeof(SkinnedMeshRenderer));
+            copy.transform.SetParent(_root.transform, false);
+            var renderer = copy.GetComponent<SkinnedMeshRenderer>();
+            renderer.sharedMesh = _sourceMesh;
+            renderer.rootBone = _source.rootBone;
+            renderer.bones = _source.bones;
+            renderer.quality = _source.quality;
+            renderer.localBounds = _source.localBounds;
+            renderer.updateWhenOffscreen = true;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            renderer.allowOcclusionWhenDynamic = false;
 
-            var edges = new Dictionary<ulong, Edge>();
-            for (int i = 0; i + 2 < triangles.Length; i += 3)
+            var materials = new Material[_sourceMesh.subMeshCount];
+            for (int i = 0; i < materials.Length; i++)
             {
-                int a = remap[triangles[i]];
-                int b = remap[triangles[i + 1]];
-                int c = remap[triangles[i + 2]];
-                AddEdge(a, b, i / 3, edges);
-                AddEdge(b, c, i / 3, edges);
-                AddEdge(c, a, i / 3, edges);
+                materials[i] = material;
             }
-
-            var result = new Edge[edges.Count];
-            edges.Values.CopyTo(result, 0);
-            return result;
-        }
-
-        private static void AddEdge(int a, int b, int face, Dictionary<ulong, Edge> edges)
-        {
-            if (a == b)
-            {
-                return;
-            }
-
-            int low = Math.Min(a, b);
-            int high = Math.Max(a, b);
-            ulong key = ((ulong)(uint)low << 32) | (uint)high;
-            if (edges.TryGetValue(key, out var edge))
-            {
-                if (edge.Second < 0)
-                {
-                    edge.Second = face;
-                    edges[key] = edge;
-                }
-            }
-            else
-            {
-                edges.Add(key, new Edge { A = a, B = b, First = face, Second = -1 });
-            }
+            renderer.sharedMaterials = materials;
+            return renderer;
         }
 
         public void Tick(Camera camera)
         {
-            if (_failed || _source == null || !_source.enabled || !_source.gameObject.activeInHierarchy)
+            if (_source == null || !_source.enabled ||
+                !_source.gameObject.activeInHierarchy || _source.sharedMesh != _sourceMesh)
             {
-                _root.SetActive(false);
-                return;
-            }
-
-            // Keep the outline moving with the rig between mesh refreshes.
-            _root.transform.position = _source.transform.position;
-            if (Time.unscaledTime < _nextUpdate)
-            {
-                return;
-            }
-
-            _nextUpdate = Time.unscaledTime + 0.05f;
-            try
-            {
-                _source.BakeMesh(_baked);
-                _baked.GetVertices(_localVertices);
-                if (_localVertices.Count != _worldVertices.Length)
+                if (_root != null && _root.activeSelf)
                 {
-                    _failed = true;
                     _root.SetActive(false);
-                    return;
                 }
-
-                Vector3 origin = _root.transform.position;
-                Vector3 view = camera.transform.position - origin;
-                for (int i = 0; i < _worldVertices.Length; i++)
-                {
-                    _worldVertices[i] = _source.transform.TransformPoint(_localVertices[i]) - origin;
-                }
-
-                for (int i = 0; i < _triangles.Length; i += 3)
-                {
-                    Vector3 a = _worldVertices[_triangles[i]];
-                    Vector3 b = _worldVertices[_triangles[i + 1]];
-                    Vector3 c = _worldVertices[_triangles[i + 2]];
-                    _frontFaces[i / 3] = Vector3.Dot(Vector3.Cross(b - a, c - a), view - a) > 0f;
-                }
-
-                _vertices.Clear();
-                _indices.Clear();
-                _colors.Clear();
-                float width = Mathf.Clamp(view.magnitude * 0.0018f, 0.004f, 0.09f);
-
-                foreach (Edge edge in _edges)
-                {
-                    bool first = _frontFaces[edge.First];
-                    bool second = edge.Second >= 0 && _frontFaces[edge.Second];
-                    if (first == second)
-                    {
-                        continue;
-                    }
-
-                    Vector3 a = _worldVertices[edge.A];
-                    Vector3 b = _worldVertices[edge.B];
-                    Vector3 side = Vector3.Cross(b - a, view - (a + b) * 0.5f).normalized * width;
-                    if (side.sqrMagnitude <= 0.00000001f)
-                    {
-                        continue;
-                    }
-
-                    int start = _vertices.Count;
-                    _vertices.Add(a - side);
-                    _vertices.Add(a + side);
-                    _vertices.Add(b + side);
-                    _vertices.Add(b - side);
-                    for (int i = 0; i < 4; i++)
-                    {
-                        _colors.Add(new Color32(255, 25, 35, 255));
-                    }
-                    _indices.Add(start);
-                    _indices.Add(start + 1);
-                    _indices.Add(start + 2);
-                    _indices.Add(start);
-                    _indices.Add(start + 2);
-                    _indices.Add(start + 3);
-                    if (_vertices.Count >= MaxSegments * 4)
-                    {
-                        break;
-                    }
-                }
-
-                _mesh.Clear(false);
-                _mesh.SetVertices(_vertices);
-                _mesh.SetColors(_colors);
-                _mesh.SetTriangles(_indices, 0, true);
-                _root.SetActive(_vertices.Count > 0);
+                return;
             }
-            catch (Exception)
+
+            Transform source = _source.transform;
+            Transform target = _root.transform;
+            if (target.parent != source.parent)
             {
-                // A failed optional visual must not disrupt the game or repeat every frame.
-                _failed = true;
-                _root.SetActive(false);
+                target.SetParent(source.parent, false);
             }
+            target.localPosition = source.localPosition;
+            target.localRotation = source.localRotation;
+            target.localScale = source.localScale;
+
+            float distance = Vector3.Distance(camera.transform.position, source.position);
+            float scale = Mathf.Clamp(1.035f + distance * 0.0015f, 1.045f, 1.11f);
+            Expand(_rim, scale);
+            Expand(_glow, scale + 0.028f);
+            if (!_root.activeSelf)
+            {
+                _root.SetActive(true);
+            }
+        }
+
+        private void Expand(Transform mesh, float scale)
+        {
+            // Grow the outline around the actual mesh bounds, not the rig pivot.
+            mesh.localScale = Vector3.one * scale;
+            mesh.localPosition = _meshCenter * (1f - scale);
         }
 
         public void Dispose()
@@ -307,8 +218,7 @@ namespace FuckAllCheatersMenu
                 _root.SetActive(false);
                 UnityEngine.Object.Destroy(_root);
             }
-            UnityEngine.Object.Destroy(_mesh);
-            UnityEngine.Object.Destroy(_baked);
+            // Never destroy the game's shared avatar mesh or bones.
         }
     }
 }

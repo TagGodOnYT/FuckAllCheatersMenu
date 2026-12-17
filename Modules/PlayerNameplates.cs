@@ -15,7 +15,7 @@ namespace FuckAllCheatersMenu
         private readonly RaycastHit[] _occlusionHits = new RaycastHit[64];
         private Font? _font;
         private PlayerNameplate.Artwork? _artwork;
-        private Material? _outlineMaterial;
+        private FlaggedPlayerOutline.Materials? _outlineMaterials;
         private bool _outlineShaderChecked;
         private const float MaxDistance = 60f;
         private float _nextReportRefresh;
@@ -144,11 +144,11 @@ namespace FuckAllCheatersMenu
                                 if (!_outlineShaderChecked)
                                 {
                                     _outlineShaderChecked = true;
-                                    _outlineMaterial = FlaggedPlayerOutline.CreateMaterial();
+                                    _outlineMaterials = FlaggedPlayerOutline.CreateMaterials();
                                 }
 
-                                _outlines.Add(rig, _outlineMaterial != null
-                                    ? FlaggedPlayerOutline.TryCreate(rig, _outlineMaterial) : null);
+                                _outlines.Add(rig, _outlineMaterials != null
+                                    ? FlaggedPlayerOutline.TryCreate(rig, _outlineMaterials) : null);
                             }
                         }
                         else if (_outlines.TryGetValue(rig, out var oldOutline))
@@ -253,10 +253,10 @@ namespace FuckAllCheatersMenu
 
             _outlines.Clear();
 
-            if (_outlineMaterial != null)
+            if (_outlineMaterials != null)
             {
-                UnityEngine.Object.Destroy(_outlineMaterial);
-                _outlineMaterial = null;
+                _outlineMaterials.Dispose();
+                _outlineMaterials = null;
             }
 
             _outlineShaderChecked = false;
