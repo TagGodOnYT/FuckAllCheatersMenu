@@ -7,7 +7,8 @@ namespace FuckAllCheatersMenu
 {
     internal sealed class WristMenu : IDisposable
     {
-        private const float PointerRadius = 0.009f;
+        private const float PointerRadius = 0.006f;
+        private const float FingertipOffset = 0.012f;
         private readonly GameObject _root;
         private readonly Transform _pointer;
         private readonly Canvas _canvas;
@@ -19,16 +20,15 @@ namespace FuckAllCheatersMenu
         private readonly PhysicalButton[] _buttons;
         private bool _open;
         private bool _leftWasPressed;
-        private bool _rightWasPressed;
         private bool _touchReady;
         private bool _showFps;
         private float _openedAt;
         private float _smoothedDelta;
 
-        private static readonly Color BodyColor = new Color32(16, 20, 27, 255);
-        private static readonly Color ButtonColor = new Color32(44, 52, 66, 255);
-        private static readonly Color HoverColor = new Color32(72, 125, 165, 255);
-        private static readonly Color ActiveColor = new Color32(44, 135, 92, 255);
+        private static readonly Color BodyColor = Color.black;
+        private static readonly Color ButtonColor = Color.white;
+        private static readonly Color PressedColor = new Color32(220, 35, 35, 255);
+        private static readonly Color ActiveColor = new Color32(25, 200, 65, 255);
 
         public bool IsAlive => _root != null;
 
@@ -51,7 +51,7 @@ namespace FuckAllCheatersMenu
 
             var labelObject = new GameObject("Labels", typeof(RectTransform), typeof(Canvas));
             labelObject.transform.SetParent(_root.transform, false);
-            labelObject.transform.localPosition = new Vector3(0f, 0f, -0.020f);
+            labelObject.transform.localPosition = new Vector3(0f, 0f, -0.031f);
             labelObject.transform.localScale = Vector3.one * 0.001f;
             ((RectTransform)labelObject.transform).sizeDelta = new Vector2(222f, 282f);
             _canvas = labelObject.GetComponent<Canvas>();
@@ -61,7 +61,7 @@ namespace FuckAllCheatersMenu
             AddText("FACM", 112f, 22, font);
             AddText("LOCAL MENU", 87f, 12, font);
             _status = AddText("Ready", -102f, 13, font);
-            AddText("Touch with right hand", -123f, 11, font);
+            AddText("Touch with right index", -123f, 11, font);
 
             _buttons = new[]
             {
@@ -75,13 +75,13 @@ namespace FuckAllCheatersMenu
             };
 
             var pointer = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            pointer.name = "Local Touch Pointer";
+            pointer.name = "Right Index Fingertip Pointer";
             pointer.transform.SetParent(_root.transform, false);
             pointer.transform.localScale = Vector3.one * (PointerRadius * 2f);
             pointer.GetComponent<Collider>().enabled = false;
             var pointerRenderer = pointer.GetComponent<Renderer>();
             pointerRenderer.sharedMaterial = _material;
-            Paint(pointerRenderer, new Color32(120, 215, 255, 255));
+            Paint(pointerRenderer, Color.white);
             _pointer = pointer.transform;
             pointer.SetActive(false);
         }
@@ -92,16 +92,13 @@ namespace FuckAllCheatersMenu
             var right = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
 
             bool leftPressed = left.TryGetFeatureValue(CommonUsages.primary2DAxisClick, out bool l) && l;
-            bool rightPressed = right.TryGetFeatureValue(CommonUsages.triggerButton, out bool r) && r;
 
             if (leftPressed && !_leftWasPressed)
             {
                 SetOpen(!_open);
             }
 
-            bool rightClicked = rightPressed && !_rightWasPressed;
             _leftWasPressed = leftPressed;
-            _rightWasPressed = rightPressed;
             _smoothedDelta = _smoothedDelta > 0f
                 ? Mathf.Lerp(_smoothedDelta, Time.unscaledDeltaTime, 0.1f)
                 : Time.unscaledDeltaTime;
@@ -140,14 +137,11 @@ namespace FuckAllCheatersMenu
             }
 
             int touch = -1;
-            int aim = -1;
-            bool hasPointer = tagger.rightHandTransform != null && right.isValid;
+            bool hasPointer = TryGetIndexTip(tagger, out Vector3 tip);
             _pointer.gameObject.SetActive(hasPointer);
 
             if (hasPointer)
             {
-                Transform hand = tagger.rightHandTransform;
-                Vector3 tip = hand.position + hand.forward * 0.055f;
                 _pointer.position = tip;
                 float nearest = float.PositiveInfinity;
 
@@ -159,35 +153,19 @@ namespace FuckAllCheatersMenu
                         nearest = distance;
                     }
                 }
-
-                // Optional trigger selection. The ray is evaluated against the menu only.
-                Vector3 front = panel.TransformPoint(new Vector3(0f, 0f, -0.018f));
-                Vector3 outward = -panel.forward;
-                var face = new Plane(outward, front);
-
-                if (Vector3.Dot(tip - front, outward) > 0f &&
-                    face.Raycast(new Ray(tip, hand.forward), out float range) && range <= 0.6f)
-                {
-                    Vector3 hit = tip + hand.forward * range;
-
-                    for (int i = 0; i < _buttons.Length; i++)
-                    {
-                        if (_buttons[i].ContainsFacePoint(hit))
-                        {
-                            aim = i;
-                            break;
-                        }
-                    }
-                }
             }
 
             for (int i = 0; i < _buttons.Length; i++)
             {
                 bool touching = i == touch;
-                bool active = i == 1 && _showFps;
+                bool toggle = i == 1;
+                Color color = touching ? PressedColor
+                    : toggle ? (_showFps ? ActiveColor : PressedColor) : ButtonColor;
+
                 _buttons[i].MoveCap(touching);
-                Paint(_buttons[i].Renderer, touching || i == aim
-                    ? HoverColor : active ? ActiveColor : ButtonColor);
+                Paint(_buttons[i].Renderer, color);
+                _buttons[i].Label.color = touching || (toggle && !_showFps)
+                    ? Color.white : Color.black;
             }
 
             if (!hasPointer)
@@ -206,14 +184,46 @@ namespace FuckAllCheatersMenu
                 return;
             }
 
-            int selected = touch >= 0 && _touchReady ? touch : rightClicked ? aim : -1;
+            int selected = touch >= 0 && _touchReady ? touch : -1;
 
             if (selected >= 0)
             {
                 _touchReady = false;
-                right.SendHapticImpulse(0, 0.18f, 0.04f);
+                if (right.isValid)
+                {
+                    right.SendHapticImpulse(0, 0.18f, 0.04f);
+                }
                 _buttons[selected].Action();
             }
+        }
+
+        private static bool TryGetIndexTip(GorillaTagger tagger, out Vector3 tip)
+        {
+            tip = Vector3.zero;
+            var rig = tagger.offlineVRRig;
+
+            if (rig == null || rig.rightIndex == null)
+            {
+                return false;
+            }
+
+            Transform distal = rig.rightIndex.fingerBone3;
+            Transform middle = rig.rightIndex.fingerBone2;
+
+            if (distal == null || middle == null)
+            {
+                return false;
+            }
+
+            Vector3 direction = distal.position - middle.position;
+            tip = distal.position;
+
+            if (direction.sqrMagnitude > 0.000001f)
+            {
+                tip += direction.normalized * FingertipOffset;
+            }
+
+            return true;
         }
 
         private void SetOpen(bool open)
@@ -234,9 +244,10 @@ namespace FuckAllCheatersMenu
         private PhysicalButton CreateButton(string label, float y, Font font, Action action)
         {
             var cap = CreateCube(label + " Button",
-                new Vector3(0f, y * 0.001f, -0.009f),
-                new Vector3(0.198f, 0.037f, 0.018f), ButtonColor);
+                new Vector3(0f, y * 0.001f, -0.014f),
+                new Vector3(0.198f, 0.037f, 0.028f), ButtonColor);
             var text = AddText(label, y, 17, font);
+            text.color = Color.black;
             return new PhysicalButton(cap, text, action);
         }
 
@@ -329,13 +340,6 @@ namespace FuckAllCheatersMenu
                 Vector3 closestWorld = _cap.TransformPoint(closest + _volume.center);
                 distance = (closestWorld - worldPoint).sqrMagnitude;
                 return local.z <= 0f && distance <= radius * radius;
-            }
-
-            public bool ContainsFacePoint(Vector3 worldPoint)
-            {
-                Vector3 local = _cap.InverseTransformPoint(worldPoint) - _volume.center;
-                Vector3 half = _volume.size * 0.5f;
-                return Mathf.Abs(local.x) <= half.x && Mathf.Abs(local.y) <= half.y;
             }
 
             public void MoveCap(bool pressed)
