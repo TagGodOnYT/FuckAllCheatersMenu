@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace FuckAllCheatersMenu
 {
-    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.3.0")]
+    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.3.1")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private WristMenu? _menu;
@@ -37,7 +37,7 @@ namespace FuckAllCheatersMenu
 
         private void CreateMenu()
         {
-            _menu = new WristMenu(() => Logger.LogInfo("Wrist menu test button pressed."), _mountOffset, _mountEuler);
+            _menu = new WristMenu(() => Logger.LogInfo("Wrist menu test button pressed."), _mountOffset, _mountEuler, message => Logger.LogInfo(message));
         }
 
         private void OnDestroy()
