@@ -5,7 +5,7 @@ using UnityEngine.Rendering;
 
 namespace FuckAllCheatersMenu
 {
-    // Local GPU skinned-mesh outline. No CPU silhouette extraction.
+    // Local shader-and-stencil mesh outline; no CPU silhouette extraction.
     internal sealed class FlaggedPlayerOutline : IDisposable
     {
         private const int MaxVertices = 24000;
@@ -19,7 +19,9 @@ namespace FuckAllCheatersMenu
         private readonly GameObject _root;
         private readonly Transform _rim;
         private readonly Transform _glow;
-        private readonly Vector3 _meshCenter;
+        private Vector3 _meshCenter;
+        private readonly Mesh _baked;
+        private float _nextBake;
 
         internal sealed class Materials : IDisposable
         {
@@ -46,13 +48,16 @@ namespace FuckAllCheatersMenu
         {
             _source = source;
             _sourceMesh = source.sharedMesh;
-            _meshCenter = _sourceMesh.bounds.center;
+            _baked = new Mesh { name = "FACM baked flagged mesh" };
+            _baked.MarkDynamic();
+            _source.BakeMesh(_baked);
+            _meshCenter = _baked.bounds.center;
             _root = new GameObject("FACM flagged mesh outline");
             _root.SetActive(false);
             _root.transform.SetParent(source.transform.parent, false);
-            CreateSkinnedCopy("Stencil Mask", materials.Mask);
-            _glow = CreateSkinnedCopy("Soft Red Glow", materials.Glow).transform;
-            _rim = CreateSkinnedCopy("Red Outline", materials.Rim).transform;
+            CreateMeshCopy("Stencil Mask", materials.Mask);
+            _glow = CreateMeshCopy("Soft Red Glow", materials.Glow).transform;
+            _rim = CreateMeshCopy("Red Outline", materials.Rim).transform;
         }
 
         public static Materials? CreateMaterials()
@@ -148,17 +153,12 @@ namespace FuckAllCheatersMenu
             }
         }
 
-        private SkinnedMeshRenderer CreateSkinnedCopy(string name, Material material)
+        private MeshRenderer CreateMeshCopy(string name, Material material)
         {
-            var copy = new GameObject(name, typeof(SkinnedMeshRenderer));
+            var copy = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
             copy.transform.SetParent(_root.transform, false);
-            var renderer = copy.GetComponent<SkinnedMeshRenderer>();
-            renderer.sharedMesh = _sourceMesh;
-            renderer.rootBone = _source.rootBone;
-            renderer.bones = _source.bones;
-            renderer.quality = _source.quality;
-            renderer.localBounds = _source.localBounds;
-            renderer.updateWhenOffscreen = true;
+            copy.GetComponent<MeshFilter>().sharedMesh = _baked;
+            var renderer = copy.GetComponent<MeshRenderer>();
             renderer.shadowCastingMode = ShadowCastingMode.Off;
             renderer.receiveShadows = false;
             renderer.allowOcclusionWhenDynamic = false;
@@ -194,6 +194,24 @@ namespace FuckAllCheatersMenu
             target.localRotation = source.localRotation;
             target.localScale = source.localScale;
 
+            // Bake only the posed vertex positions. The GPU stencil shader
+            // handles the silhouette, so no edge traversal or triangle work.
+            // The transform tracks every frame, even between the 30 Hz bakes.
+            if (Time.unscaledTime >= _nextBake)
+            {
+                _nextBake = Time.unscaledTime + 1f / 30f;
+                try
+                {
+                    _source.BakeMesh(_baked);
+                    _meshCenter = _baked.bounds.center;
+                }
+                catch (Exception)
+                {
+                    _root.SetActive(false);
+                    return;
+                }
+            }
+
             float distance = Vector3.Distance(camera.transform.position, source.position);
             float scale = Mathf.Clamp(1.035f + distance * 0.0015f, 1.045f, 1.11f);
             Expand(_rim, scale);
@@ -218,6 +236,7 @@ namespace FuckAllCheatersMenu
                 _root.SetActive(false);
                 UnityEngine.Object.Destroy(_root);
             }
+            UnityEngine.Object.Destroy(_baked);
             // Never destroy the game's shared avatar mesh or bones.
         }
     }
