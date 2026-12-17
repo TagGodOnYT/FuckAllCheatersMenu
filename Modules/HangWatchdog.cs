@@ -53,6 +53,7 @@ namespace FuckAllCheatersMenu
             Watch(typeof(Speaker), "StartPlaying", log);
             Watch(typeof(AudioOutDelayControl<float>), "Start", log);
             Watch(typeof(UnityAudioOut), "OutCreate", log);
+            WatchRpcHandlers(log);
 
             _watcher = new Thread(WatchLoop)
             {
@@ -96,24 +97,114 @@ namespace FuckAllCheatersMenu
                     continue;
                 }
 
+                WatchMethod(method, log);
+            }
+        }
+
+        private void WatchRpcHandlers(Action<string> log)
+        {
+            int startCount = _patched.Count;
+            int inspected = 0;
+            int skippedTypes = 0;
+            var assemblies = new HashSet<Assembly>
+            {
+                typeof(VRRig).Assembly,
+                typeof(PhotonNetwork).Assembly
+            };
+
+            // Include game-specific and Photon game assemblies, not arbitrary runtime,
+            // mod, or unrelated XR assemblies. Discover actual attributed handlers.
+            foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                string name = assembly.GetName().Name ?? "";
+                if (name.StartsWith("Assembly-CSharp", StringComparison.Ordinal) ||
+                    name.StartsWith("GorillaTag", StringComparison.Ordinal) ||
+                    name.StartsWith("Photon", StringComparison.Ordinal))
+                {
+                    assemblies.Add(assembly);
+                }
+            }
+
+            foreach (Assembly assembly in assemblies)
+            {
+                Type?[] types;
                 try
                 {
-                    var enter = new HarmonyMethod(AccessTools.Method(typeof(HangWatchdog), nameof(Enter)))
-                    {
-                        priority = Priority.First
-                    };
-                    var leave = new HarmonyMethod(AccessTools.Method(typeof(HangWatchdog), nameof(Leave)))
-                    {
-                        priority = Priority.Last
-                    };
-
-                    _harmony.Patch(method, prefix: enter, finalizer: leave);
-                    _patched.Add(method);
+                    types = assembly.GetTypes();
                 }
-                catch (Exception error)
+                catch (ReflectionTypeLoadException partial)
                 {
-                    log($"Hang Watchdog: could not observe {type.Name}.{methodName}: {error.Message}");
+                    types = partial.Types;
                 }
+                catch (Exception)
+                {
+                    continue;
+                }
+
+                foreach (Type? type in types)
+                {
+                    if (type == null || type.ContainsGenericParameters)
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        if (!typeof(UnityEngine.MonoBehaviour).IsAssignableFrom(type))
+                        {
+                            continue;
+                        }
+
+                        foreach (MethodInfo method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic |
+                            BindingFlags.Instance | BindingFlags.DeclaredOnly))
+                        {
+                            // PUN only invokes handlers on components with this attribute.
+                            // Inspect the attribute without constructing it or reading arguments.
+                            if (method.IsAbstract || method.ContainsGenericParameters ||
+                                !method.IsDefined(typeof(PunRPC), false))
+                            {
+                                continue;
+                            }
+
+                            inspected++;
+                            WatchMethod(method, log);
+                        }
+                    }
+                    catch (Exception)
+                    {
+                        skippedTypes++;
+                    }
+                }
+            }
+
+            log($"Hang Watchdog: {_patched.Count - startCount} RPC handler boundaries installed " +
+                $"({inspected} attributed methods discovered; {skippedTypes} unavailable types).");
+        }
+
+        private void WatchMethod(MethodInfo method, Action<string> log)
+        {
+            if (_patched.Contains(method))
+            {
+                return;
+            }
+
+            try
+            {
+                var enter = new HarmonyMethod(AccessTools.Method(typeof(HangWatchdog), nameof(Enter)))
+                {
+                    priority = Priority.First
+                };
+                var leave = new HarmonyMethod(AccessTools.Method(typeof(HangWatchdog), nameof(Leave)))
+                {
+                    priority = Priority.Last
+                };
+
+                _harmony.Patch(method, prefix: enter, finalizer: leave);
+                _patched.Add(method);
+            }
+            catch (Exception error)
+            {
+                log($"Hang Watchdog: could not observe {method.DeclaringType?.Name}.{method.Name}: {error.Message}");
             }
         }
 
@@ -289,7 +380,7 @@ namespace FuckAllCheatersMenu
             }
 
             double secondsAgo = (now - entry.Stamp) / (double)Stopwatch.Frequency;
-            text.AppendLine($"  -{secondsAgo:F3}s T{entry.ThreadId} {(entry.Entered ? "ENTER" : "EXIT")} {entry.Method.DeclaringType?.Name}.{entry.Method.Name}");
+            text.AppendLine($"  -{secondsAgo:F3}s T{entry.ThreadId} {(entry.Entered ? "ENTER" : "EXIT")} {entry.Method.DeclaringType?.FullName}.{entry.Method.Name}");
         }
 
         public void Dispose()
