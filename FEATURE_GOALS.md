@@ -1,38 +1,64 @@
-# FACM Feature Roadmap and Rollback Checkpoints
+# FACM feature goals, status and exact rollback checkpoints
 
-**Baseline before new features:** `4c19ce4636966e75d1c0cb29880b44b6c8c0072b` (v0.8.5).
+Source branch: `master`. **Current build v0.8.16 has not been compiled
+against the installed Gorilla Tag assemblies or tested inside VR.** Every
+commit below is a source-control checkpoint, not a claim of runtime success.
 
-Each feature gets its own Git commit on master, keeping a known-good rollback point before it. GitHub commits reflect source changes, **not in-game verification**.
+## Feature-by-feature checkpoints
 
-| Order | Goal | Requirements | Pre-feature rollback point |
+| Checkpoint | Feature | Commit | Revert to immediately before |
 |---|---|---|---|
-| 1 | Room code in evidence records | Keep the room code from the observed event in TSV and JSONL; do not invent attribution | v0.8.5 |
-| 2 | Local incident review subpage | Queue movement and game anti-cheat signals, open review page, manual confirm/dismiss and enter a note using VR wrist keys | v0.8.6 |
-| 3 | Profile Gun | Explicit aim/trigger selects nearby visible remote rig; show known name, player ID and room in a panel beside wrist menu | Review-subpage commit |
-| 4 | Report Gun | Aim/trigger preselects a player for a local review; confirmation is required, no automated/spam report submission | Profile-Gun commit |
-| 5 | Recent Rooms | Keep bounded locally visited room codes; list recent codes and last-known populations; explicit quick rejoin | Report-Gun commit |
-| 6 | Population & room existence | Show verified count when available; unknown otherwise; only prune room after authoritative nonexistence result, never merely because private/unlisted | Recent-Rooms commit |
+| Baseline | v0.8.5 Oculus SteamVR-stutter fix | `4c19ce4636966e75d1c0cb29880b44b6c8c0072b` | prior v0.8.4 |
+| 1 | v0.8.6 evidence room-code field, pending-review foundation | `9e64b91eae323c26729e179b4996c5b9cce0c07e` | `4c19ce4636966e75d1c0cb29880b44b6c8c0072b` |
+| Roadmap | Goals and rollback instructions | `dbb2035c75b951b9217d61a21b033b587c9a6cc4` | `9e64b91eae323c26729e179b4996c5b9cce0c07e` |
+| 2 | v0.8.7 incident-review subpage, VR note entry, confirm/dismiss | `8bc49ec50dcb2a499fc146d212cb0b33a987e14b` | `dbb2035c75b951b9217d61a21b033b587c9a6cc4` |
+| 3 | v0.8.8 Profile Gun and wrist-side information panel | `a95215ce33739f0c2e939fb9d45de6ef2e271bb6` | `8bc49ec50dcb2a499fc146d212cb0b33a987e14b` |
+| 4 | v0.8.9 Report Gun with prefilled local draft, confirmation required | `2b9e08fa61c85d3bcf28b5631a43dad8dbac954e` | `a95215ce33739f0c2e939fb9d45de6ef2e271bb6` |
+| 5 | v0.8.10 persistent manual local reports, yellow ESP and nameplate tag | `b4e45e54bcf6a43b0da2385c642d2ab966edab3f` | `2b9e08fa61c85d3bcf28b5631a43dad8dbac954e` |
+| 6 | v0.8.11 recent-rooms history and last-known counts | `e661db9a881a99107a640045d1d05dceb7a4aa70` | `b4e45e54bcf6a43b0da2385c642d2ab966edab3f` |
+| 7 | v0.8.12 quick-join with creation fallback suppressed; careful not-found pruning | `07f7c286695be24e97dccbb12818a0864a0a1812` | `e661db9a881a99107a640045d1d05dceb7a4aa70` |
+| QA | v0.8.13 capture event's room, migrate old TSV header, save room counts | `3761b4db34ffb074484b2a5e4221a6f2c2701d31` | `07f7c286695be24e97dccbb12818a0864a0a1812` |
+| QA | v0.8.14 run TSV migration only once | `3722c8ca5ceb6397f40d780575b895b6f2477e2c` | `3761b4db34ffb074484b2a5e4221a6f2c2701d31` |
+| Polish | v0.8.15 explicit gun aiming beams, bounded 20 Hz updates | `27936aa2c50842ef80e889c9834ffcc24485f715` | `3722c8ca5ceb6397f40d780575b895b6f2477e2c` |
+| QA | v0.8.16 separate review notes by player and add desktop typing | `c24322580ffbe07424b776d1954a5d179a212cab` | `27936aa2c50842ef80e889c9834ffcc24485f715` |
 
-## Safety and performance constraints
+## Operating behavior
 
-- Anti-crash guards must remain enabled and no new continuous reflection scans or high-frequency disk IO should be introduced.
-- Network reports are **not** sent by the review UI or Report Gun. `confirmed_by_user` is a local assessment, not evidence that a server or moderator confirmed cheating.
-- No private-room enumeration; only rooms the player actually joined are eligible for the history.
-- Do not auto-join or automatically send a report based on detections.
-- Records stay on the user's machine. Player IDs and room codes are private and should be redacted before sharing.
-- Compile against the user's actual Gorilla Tag managed assemblies and test in VR before declaring a build verified.
+- A movement anomaly or observed game anti-cheat call creates a **review candidate**, not a confirmed cheating verdict. Opening the wrist menu after a new candidate takes you to its detail subpage. Notes can be entered with VR controls or (when available) a PC keyboard.
+- Confirm and Dismiss produce manual assessments. **Report Locally** is a separate, explicitly confirmed action: it persists the user ID, paints a yellow local ESP outline, and places **YOU REPORTED THIS USER** on that person's nameplate.
+- The Profile Gun displays locally known details (nickname, user ID, actor, room, population and observed stats) on a wrist-side panel. The Report Gun starts a local draft. Neither tool sends an official game report. The beam is local only.
+- A recent room is saved **only if you actually joined it**. Historical counts say *last observed*, not live. A live player count is shown only when you are actually in that room.
+- Quick Join uses the game's normal connection flow but prevents its room-creation fallback during the explicit quick-join action. It prunes an entry only if every configured region explicitly responded not-found (Photon 32758). Failed/unknown/full/private/unlisted does not imply nonexistent.
+- Evidence TSV and JSONL include the cached room code associated with the observation. The observed room is captured when the event enters the queue, not when a later frame writes it. Old TSV files are migrated once on the background writer.
+- No automatically submitted game reports, no room-code enumeration, no external player lookup, no remotely visible markings.
 
-## Rollback
+## Reverting safely
 
-For a single feature commit `<sha>`, run `git revert <sha>` (on a clean working tree). This preserves history and minimizes impact on earlier independent features. When later commits depend on that feature, revert the dependent commits **in reverse order**. Avoid `reset --hard` on shared history.
+From a clean working tree, to undo one **independent** feature commit:
 
+```powershell
+git revert <feature-commit-sha>
+```
 
-## Added after initial plan
+To go back to the exact source state before a feature, check out its **pre-feature**
+commit in a new branch rather than resetting shared history:
 
-7. Local user reports: manual-only `Report Locally` decision, persisted reported IDs, yellow ESP outlines and `YOU REPORTED THIS USER` nameplate tag. Distinct from automatic anti-cheat signals and not sent to the game.
+```powershell
+git switch -c test-before-feature <pre-feature-sha>
+```
 
-Checkpoint v0.8.11: Recent-room **history and last-known counts**, using only rooms the player joined. Quick join and authoritative existence handling are separate following checkpoints; old population snapshots are never shown as live.
+If later feature commits use types added by an earlier one, reverting the earlier
+commit alone will break the build; revert dependent commits in reverse order
+or use a branch at the pre-feature checkpoint.
 
-Checkpoint v0.8.12: opt-in strict quick join via the normal game flow, with a scoped no-create fallback guard. Missing rooms are removed only after matching NotFound replies from all configured regions; uncertain failures keep the history entry.
+## Runtime verification still required
 
-Checkpoint v0.8.13: integrity fixes: snapshots of room code are captured when a safety observation is enqueued (even if processed after switching rooms); legacy five-column TSV logs migrate to six-column headers on the background writer; last-observed room population persists when leaving a room.
+1. Build on the player's Windows machine with the **actual** Gorilla Tag
+   `Assembly-CSharp.dll` and BepInEx dependencies: `dotnet build -c Release`.
+2. Verify both Oculus PC and (if possible) the friend's SteamVR route.
+3. Verify menu pagination, note keyboard, case review persistence, profile/target
+   ray direction, yellow vs red overlays, local tags and unload cleanup.
+4. Verify recent-room join behavior on existing/full/missing/connection-failed rooms,
+   across regions. Never test arbitrary strangers' rooms without permission.
+5. Check profiler frame timing and BepInEx log for errors. A static review is
+   **not** a substitute for an actual game test.
