@@ -94,11 +94,9 @@ namespace FuckAllCheatersMenu
                 return;
             }
 
-            var taggerForBeam = GorillaTagger.Instance;
-            Transform? pointingHand = taggerForBeam == null ? null :
-                (_settings.RightHandMenu ? taggerForBeam.leftHandTransform :
-                    taggerForBeam.rightHandTransform);
-            if (pointingHand == null)
+            // Both guns use the real opposite-hand index finger, not the
+            // controller forward vector, which can point somewhere else.
+            if (!TryGetIndexRay(out Vector3 fingerTip, out Vector3 fingerDirection))
             {
                 if (_beam != null)
                 {
@@ -110,7 +108,7 @@ namespace FuckAllCheatersMenu
             if (Time.unscaledTime >= _nextBeamUpdate)
             {
                 _nextBeamUpdate = Time.unscaledTime + 0.05f;
-                UpdateBeam(pointingHand);
+                UpdateBeam(fingerTip, fingerDirection);
             }
 
             bool triggerDown;
@@ -131,15 +129,14 @@ namespace FuckAllCheatersMenu
                 return;
             }
 
-            var tagger = GorillaTagger.Instance;
-            Transform? hand = tagger == null ? null :
-                (_settings.RightHandMenu ? tagger.leftHandTransform : tagger.rightHandTransform);
-            if (hand == null)
+            // Resolve fresh finger-tracking coordinates when the trigger is
+            // pressed; use the exact same ray shown by the aiming beam.
+            if (!TryGetIndexRay(out fingerTip, out fingerDirection))
             {
                 return;
             }
 
-            SelectedPlayer? player = FindAimTarget(hand.position, hand.forward);
+            SelectedPlayer? player = FindAimTarget(fingerTip, fingerDirection);
             if (player == null)
             {
                 _menu!.Status = "Player Gun: no visible player under pointer";
@@ -158,7 +155,55 @@ namespace FuckAllCheatersMenu
             }
         }
 
-        private void UpdateBeam(Transform pointingHand)
+        private bool TryGetIndexRay(out Vector3 origin, out Vector3 direction)
+        {
+            origin = Vector3.zero;
+            direction = Vector3.zero;
+            VRRig? localRig = GorillaTagger.Instance?.offlineVRRig;
+            if (localRig == null)
+            {
+                return false;
+            }
+
+            // A right-hand wrist menu uses the left index finger as the gun.
+            // A left-hand wrist menu uses the right index finger.
+            Transform? distal = null;
+            Transform? middle = null;
+            if (_settings.RightHandMenu && localRig.leftIndex != null)
+            {
+                distal = localRig.leftIndex.fingerBone3;
+                middle = localRig.leftIndex.fingerBone2;
+            }
+            else if (!_settings.RightHandMenu && localRig.rightIndex != null)
+            {
+                distal = localRig.rightIndex.fingerBone3;
+                middle = localRig.rightIndex.fingerBone2;
+            }
+
+            if (distal == null || middle == null)
+            {
+                return false;
+            }
+
+            Vector3 segment = distal.position - middle.position;
+            if (!Finite(segment) || segment.sqrMagnitude < 0.000001f)
+            {
+                return false;
+            }
+
+            direction = segment.normalized;
+            origin = distal.position + direction * 0.012f;
+            return Finite(origin);
+        }
+
+        private static bool Finite(Vector3 value)
+        {
+            return !float.IsNaN(value.x) && !float.IsInfinity(value.x) &&
+                !float.IsNaN(value.y) && !float.IsInfinity(value.y) &&
+                !float.IsNaN(value.z) && !float.IsInfinity(value.z);
+        }
+
+        private void UpdateBeam(Vector3 fingerTip, Vector3 fingerDirection)
         {
             if (_beam == null)
             {
@@ -191,9 +236,8 @@ namespace FuckAllCheatersMenu
             _beam.startColor = marker;
             _beam.endColor = marker;
             _beam.enabled = true;
-            Vector3 direction = pointingHand.forward;
-            _beam.SetPosition(0, pointingHand.position);
-            _beam.SetPosition(1, pointingHand.position + direction * MaxAimDistance);
+            _beam.SetPosition(0, fingerTip);
+            _beam.SetPosition(1, fingerTip + fingerDirection * MaxAimDistance);
         }
 
         public void Dispose()
