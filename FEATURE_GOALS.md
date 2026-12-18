@@ -1,6 +1,6 @@
 # FACM feature goals, status and exact rollback checkpoints
 
-Source branch: `master`. **Current build v0.8.24 has not been compiled
+Source branch: `master`. **Current build v0.8.27 has not been compiled
 against the installed Gorilla Tag assemblies or tested inside VR.** Every
 commit below is a source-control checkpoint, not a claim of runtime success.
 
@@ -110,3 +110,23 @@ produce the same observation. A future design should:
   behavior in controlled test rooms.
 
 This goal is recorded only; no code was enabled or thresholds changed.
+
+## v0.8.25-0.8.27: wrist anchoring and stable local gun aiming
+
+| Feature | Commit | Source state before |
+|---|---|---|
+| Attach bottom frame edge to wrist, using frame half-height instead of a drifting center offset | `c19d0ca6c881e9b1c99c0162a046917e133a3e4d` | `86148a9fcc27b9b25a06d826b55c9b917318601c` |
+| Fix trigger-curled finger rotation affecting gun aim; stable hand.forward ray; local endpoint orb and selected-player lock until release | `d23c6ae5dc8c91fb030c4ec4b72d9cc8a9d2d4e0` | `c19d0ca6c881e9b1c99c0162a046917e133a3e4d` |
+| Refresh locked target's beam at display framerate; keep idle raycasts 20 Hz | `54b5347221afd2813a32b16e5b6b77fa088a3374` | `d23c6ae5dc8c91fb030c4ec4b72d9cc8a9d2d4e0` |
+
+**In-game verification still required:** Oculus left and right hand mounts,
+scaled wrist avatar, bottom-frame touch alignment, controller pointing axis,
+index-finger beam origin, selecting a moving player, and trigger-release lock
+cleanup. Only client-local Profile and Report Draft actions are supported;
+no gameplay tag attacks or automatic game reports are implemented.
+
+The implementation uses ideas from publicly available Gorilla Tag menu
+gun libraries for local pointer stability and target locking:
+`sunny-dee-71/Sunny_Dee-s-Gtag-GunLib`,
+`AltAchiever1/II-s-Stupid-Template`, and
+`OMalley1112/RIFTIX-Menu`.
