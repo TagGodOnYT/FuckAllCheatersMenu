@@ -7,7 +7,7 @@ namespace FuckAllCheatersMenu
 {
     // Explicit local targeting for profile inspection. This is not a
     // networked gun, RPC, weapon, or automatic reporting feature.
-    internal sealed class PlayerTargeting : ILocalModule
+    internal sealed class PlayerTargeting : ILocalModule, IDisposable
     {
         internal sealed class SelectedPlayer
         {
@@ -45,6 +45,10 @@ namespace FuckAllCheatersMenu
 
         private TargetMode _mode;
         private bool _triggerHeld;
+        private GameObject? _beamObject;
+        private LineRenderer? _beam;
+        private Material? _beamMaterial;
+        private float _nextBeamUpdate;
         private readonly LocalMenuSettings _settings;
         private ModuleManager? _menu;
 
@@ -83,7 +87,30 @@ namespace FuckAllCheatersMenu
             if (_mode == TargetMode.Off || !PhotonNetwork.InRoom)
             {
                 _triggerHeld = false;
+                if (_beam != null)
+                {
+                    _beam.enabled = false;
+                }
                 return;
+            }
+
+            var taggerForBeam = GorillaTagger.Instance;
+            Transform? pointingHand = taggerForBeam == null ? null :
+                (_settings.RightHandMenu ? taggerForBeam.leftHandTransform :
+                    taggerForBeam.rightHandTransform);
+            if (pointingHand == null)
+            {
+                if (_beam != null)
+                {
+                    _beam.enabled = false;
+                }
+                return;
+            }
+
+            if (Time.unscaledTime >= _nextBeamUpdate)
+            {
+                _nextBeamUpdate = Time.unscaledTime + 0.05f;
+                UpdateBeam(pointingHand);
             }
 
             bool triggerDown;
@@ -128,6 +155,60 @@ namespace FuckAllCheatersMenu
             {
                 OnReportSelected?.Invoke(player);
                 _menu!.Status = "Review draft: " + player.Name + " | no game report sent";
+            }
+        }
+
+        private void UpdateBeam(Transform pointingHand)
+        {
+            if (_beam == null)
+            {
+                Shader? shader = Shader.Find("Sprites/Default");
+                if (shader == null || !shader.isSupported)
+                {
+                    return;
+                }
+
+                _beamObject = new GameObject("FACM Local Player Pointer");
+                _beam = _beamObject.AddComponent<LineRenderer>();
+                _beamMaterial = new Material(shader);
+                _beamMaterial.name = "FACM Player Pointer Material";
+                _beam.sharedMaterial = _beamMaterial;
+                _beam.positionCount = 2;
+                _beam.useWorldSpace = true;
+                _beam.startWidth = 0.008f;
+                _beam.endWidth = 0.002f;
+                _beam.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                _beam.receiveShadows = false;
+            }
+
+            if (_beam == null)
+            {
+                return;
+            }
+
+            Color marker = _mode == TargetMode.Report ?
+                new Color32(255, 213, 65, 228) : new Color32(92, 193, 253, 228);
+            _beam.startColor = marker;
+            _beam.endColor = marker;
+            _beam.enabled = true;
+            Vector3 direction = pointingHand.forward;
+            _beam.SetPosition(0, pointingHand.position);
+            _beam.SetPosition(1, pointingHand.position + direction * MaxAimDistance);
+        }
+
+        public void Dispose()
+        {
+            if (_beamObject != null)
+            {
+                UnityEngine.Object.Destroy(_beamObject);
+                _beamObject = null;
+                _beam = null;
+            }
+
+            if (_beamMaterial != null)
+            {
+                UnityEngine.Object.Destroy(_beamMaterial);
+                _beamMaterial = null;
             }
         }
 
