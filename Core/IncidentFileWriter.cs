@@ -17,6 +17,7 @@ namespace FuckAllCheatersMenu
 
         private readonly string _tsvPath;
         private readonly string _jsonPath;
+        private readonly string _readablePath;
         private readonly ConcurrentQueue<Line> _queue = new();
         private readonly AutoResetEvent _signal = new(false);
         private readonly Thread _worker;
@@ -27,15 +28,22 @@ namespace FuckAllCheatersMenu
         private bool _legacyTsvHeaderChecked;
         private string? _error;
 
+        private enum LineKind
+        {
+            Tsv,
+            Json,
+            Readable
+        }
+
         private readonly struct Line
         {
             internal readonly string Text;
-            internal readonly bool Json;
+            internal readonly LineKind Kind;
 
-            internal Line(string text, bool json)
+            internal Line(string text, LineKind kind)
             {
                 Text = text;
-                Json = json;
+                Kind = kind;
             }
         }
 
@@ -46,6 +54,7 @@ namespace FuckAllCheatersMenu
         {
             _tsvPath = tsvPath;
             _jsonPath = jsonPath;
+            _readablePath = Path.ChangeExtension(jsonPath, ".txt");
             _worker = new Thread(WriteLoop)
             {
                 IsBackground = true,
@@ -57,12 +66,17 @@ namespace FuckAllCheatersMenu
 
         public void EnqueueTsv(string line)
         {
-            Add(line, false);
+            Add(line, LineKind.Tsv);
         }
 
         public void EnqueueJson(string line)
         {
-            Add(line, true);
+            Add(line, LineKind.Json);
+        }
+
+        public void EnqueueReadable(string text)
+        {
+            Add(text, LineKind.Readable);
         }
 
         public string? TakeError()
@@ -70,7 +84,7 @@ namespace FuckAllCheatersMenu
             return Interlocked.Exchange(ref _error, null);
         }
 
-        private void Add(string text, bool json)
+        private void Add(string text, LineKind kind)
         {
             if (Volatile.Read(ref _stopping) != 0 || string.IsNullOrEmpty(text))
             {
@@ -84,7 +98,7 @@ namespace FuckAllCheatersMenu
                 return;
             }
 
-            _queue.Enqueue(new Line(text, json));
+            _queue.Enqueue(new Line(text, kind));
             _signal.Set();
         }
 
@@ -102,16 +116,21 @@ namespace FuckAllCheatersMenu
 
                 var tsv = new StringBuilder();
                 var json = new StringBuilder();
+                var readable = new StringBuilder();
                 int jsonCount = 0;
                 int processed = 0;
 
                 while (processed++ < 256 && _queue.TryDequeue(out Line next))
                 {
                     Interlocked.Decrement(ref _queued);
-                    if (next.Json)
+                    if (next.Kind == LineKind.Json)
                     {
                         json.Append(next.Text);
                         jsonCount++;
+                    }
+                    else if (next.Kind == LineKind.Readable)
+                    {
+                        readable.Append(next.Text);
                     }
                     else
                     {
@@ -145,6 +164,18 @@ namespace FuckAllCheatersMenu
                     {
                         AppendRotating(_jsonPath, json.ToString(), null);
                         Interlocked.Add(ref _writtenJson, jsonCount);
+                    }
+                    catch (Exception error)
+                    {
+                        Interlocked.CompareExchange(ref _error, error.Message, null);
+                    }
+                }
+
+                if (readable.Length > 0)
+                {
+                    try
+                    {
+                        AppendRotating(_readablePath, readable.ToString(), null);
                     }
                     catch (Exception error)
                     {

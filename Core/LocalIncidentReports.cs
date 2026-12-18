@@ -42,11 +42,13 @@ namespace FuckAllCheatersMenu
                     ? "SendReport was called; network dispatch and backend acceptance not observed."
                     : "Unsafe input rejected or recovered; intent and cheating unverified.";
 
+            string incidentId = Guid.NewGuid().ToString("N");
+            DateTime timestamp = DateTime.UtcNow;
             var json = new StringBuilder(900);
             json.Append('{');
             First(json, "schema", "facm.incident.v1");
-            Add(json, "incidentId", Guid.NewGuid().ToString("N"));
-            Add(json, "timestampUtc", DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture));
+            Add(json, "incidentId", incidentId);
+            Add(json, "timestampUtc", timestamp.ToString("O", CultureInfo.InvariantCulture));
             Add(json, "kind", type);
             Add(json, "roomCode", roomCode);
             Add(json, "category", category);
@@ -82,6 +84,51 @@ namespace FuckAllCheatersMenu
             json.Append("}}");
 
             _writer.EnqueueJson(json.ToString() + "\n");
+
+            // Human-readable companion log. JSONL remains machine-readable
+            // and untouched for existing tooling.
+            var readable = new StringBuilder(900);
+            readable.AppendLine("============================================================");
+            readable.AppendLine("[DETECTED] " + Human(type, 40));
+            readable.AppendLine("Time (UTC)   : " + timestamp.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture));
+            readable.AppendLine("Incident ID  : " + incidentId);
+            readable.AppendLine("Player       : " + Human(player, 40));
+            readable.AppendLine("User ID      : " + Human(userId, 96));
+            readable.AppendLine("Room code    : " + (string.IsNullOrEmpty(roomCode) ? "(unknown)" : Human(roomCode, 48)));
+            readable.AppendLine("Category     : " + category);
+            readable.AppendLine("Observation  : " + incident);
+            readable.AppendLine("Detector     : " + detector);
+            readable.AppendLine("Reason       : " + Human(reason, 200));
+            if (speed.HasValue && !float.IsNaN(speed.Value) && !float.IsInfinity(speed.Value))
+            {
+                readable.AppendLine("Peak speed   : " + speed.Value.ToString("0.0", CultureInfo.InvariantCulture) + " m/s");
+            }
+            readable.AppendLine("Assessment   : UNVERIFIED (review required)");
+            readable.AppendLine("Limitations  : " + note);
+            readable.AppendLine("Game report  : NOT SENT");
+            readable.AppendLine("============================================================");
+            readable.AppendLine();
+            _writer.EnqueueReadable(readable.ToString());
+        }
+
+        internal static string Human(string text, int maxLength)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return "(unknown)";
+            }
+
+            var cleaned = new StringBuilder(Math.Min(text.Length, maxLength));
+            foreach (char c in text)
+            {
+                if (cleaned.Length >= maxLength)
+                {
+                    break;
+                }
+
+                cleaned.Append(char.IsControl(c) ? ' ' : c);
+            }
+            return cleaned.ToString().Trim();
         }
 
         private static bool IsVoiceReason(string reason)
