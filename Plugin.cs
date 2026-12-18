@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace FuckAllCheatersMenu
 {
-    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.8.22")]
+    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.8.23")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private WristMenu? _menu;
@@ -21,8 +21,6 @@ namespace FuckAllCheatersMenu
         private PlayerTargeting? _playerTargeting;
         private LocalUserReports? _localUserReports;
         private RecentRooms? _recentRooms;
-        private Vector3 _mountOffset;
-        private Vector3 _mountEuler;
 
         private void Awake()
         {
@@ -38,14 +36,6 @@ namespace FuckAllCheatersMenu
                 saveEvidence);
             _antiCrash = new AntiCrash(message => Logger.LogInfo(message));
             _antiCrash.OnUnsafeNetworkEvent = (reason, sender) => _safety?.NetworkGuard(reason, sender);
-            _mountOffset = new Vector3(
-                Config.Bind("WristMount", "PivotX", 0.125f, "Wrist hover clearance along the panel normal in meters.").Value,
-                Config.Bind("WristMount", "PivotY", 0.025f, "Wrist pivot hand-local Y offset in meters.").Value,
-                Config.Bind("WristMount", "PivotZ", -0.125f, "Wrist pivot back toward the forearm in meters.").Value);
-            _mountEuler = new Vector3(
-                Config.Bind("WristMount", "RotationX", 0f, "Additional panel-local X rotation in degrees.").Value,
-                Config.Bind("WristMount", "RotationY", 0f, "Additional panel-local Y rotation in degrees.").Value,
-                Config.Bind("WristMount", "RotationZ", 0f, "Additional panel-local Z rotation in degrees.").Value);
             _diagnostics = new LocalDiagnostics(message => Logger.LogInfo(message));
             _settings = new LocalMenuSettings(Config);
             _modules.AddModule(_diagnostics);
@@ -100,7 +90,7 @@ namespace FuckAllCheatersMenu
 
         private void CreateMenu()
         {
-            _menu = new WristMenu(_modules, _diagnostics, _settings, _safety!.Reviews, _recentRooms!, _mountOffset, _mountEuler, message => Logger.LogInfo(message));
+            _menu = new WristMenu(_modules, _diagnostics, _settings, _safety!.Reviews, _recentRooms!, message => Logger.LogInfo(message));
         }
 
         private void OnDestroy()

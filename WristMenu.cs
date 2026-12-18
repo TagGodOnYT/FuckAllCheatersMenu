@@ -20,8 +20,10 @@ namespace FuckAllCheatersMenu
         private readonly Renderer _headerRenderer;
         private readonly Action<string> _log;
         private Shader? _shader;
-        private readonly Vector3 _mountOffset;
-        private readonly Vector3 _mountEuler;
+        // Fixed mount for consistent geometry across both wrist modes.
+        // X is still mirrored for the selected hand.
+        private static readonly Vector3 MountPosition = new Vector3(0.125f, 0.055f, -0.165f);
+        private static readonly Vector3 MountRotation = Vector3.zero;
         private const int PageSize = 8;
         private readonly Text _status;
         private readonly Text _pageLabel;
@@ -80,8 +82,7 @@ namespace FuckAllCheatersMenu
         public bool IsAlive => _root != null;
 
         public WristMenu(ModuleManager modules, LocalDiagnostics diagnostics, LocalMenuSettings settings,
-            IncidentReviewQueue reviews, RecentRooms recentRooms,
-            Vector3 mountOffset, Vector3 mountEuler, Action<string> log)
+            IncidentReviewQueue reviews, RecentRooms recentRooms, Action<string> log)
         {
             _log = log;
             _openInput = new MenuOpenInput(log, () => _settings.NativeSteamVRInput);
@@ -90,8 +91,6 @@ namespace FuckAllCheatersMenu
             _settings = settings;
             _reviews = reviews;
             _recentRooms = recentRooms;
-            _mountOffset = mountOffset;
-            _mountEuler = mountEuler;
 
             // Template-inspired layout: a larger 8-row grid, persistent geometry,
             // per-category navigation, configurable handedness and menu palette.
@@ -221,11 +220,11 @@ namespace FuckAllCheatersMenu
                 panel.SetParent(wrist, false);
             }
 
-            Vector3 mount = _mountOffset;
+            Vector3 mount = MountPosition;
             panel.localPosition = new Vector3(rightHandMenu ? -mount.x : mount.x, mount.y, mount.z);
             panel.localRotation = Quaternion.LookRotation(
                 rightHandMenu ? Vector3.right : Vector3.left, Vector3.forward)
-                * Quaternion.Euler(_mountEuler);
+                * Quaternion.Euler(MountRotation);
             panel.localScale = Vector3.one;
 
             if (_shader == null)
