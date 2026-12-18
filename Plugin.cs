@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace FuckAllCheatersMenu
 {
-    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.8.8")]
+    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.8.9")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private WristMenu? _menu;
@@ -56,6 +56,7 @@ namespace FuckAllCheatersMenu
             _modules.AddModule(_nameplates);
             _playerTargeting = new PlayerTargeting(_settings);
             _playerTargeting.OnProfileSelected = player => _menu?.OpenProfile(player);
+            _playerTargeting.OnReportSelected = player => _menu?.OpenReportDraft(player);
             _modules.AddModule(_playerTargeting);
             CreateMenu();
             // The hang watchdog instruments every RPC it observes and takes

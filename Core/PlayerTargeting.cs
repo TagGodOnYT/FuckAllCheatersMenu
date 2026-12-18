@@ -36,13 +36,22 @@ namespace FuckAllCheatersMenu
 
         private const float MaxAimDistance = 45f;
         private const float AimRadiusAtOneMeter = 0.5f;
-        private bool _profileMode;
+        private enum TargetMode
+        {
+            Off,
+            Profile,
+            Report
+        }
+
+        private TargetMode _mode;
         private bool _triggerHeld;
         private readonly LocalMenuSettings _settings;
         private ModuleManager? _menu;
 
         internal Action<SelectedPlayer>? OnProfileSelected;
-        internal bool ProfileEnabled => _profileMode;
+        internal Action<SelectedPlayer>? OnReportSelected;
+        internal bool ProfileEnabled => _mode == TargetMode.Profile;
+        internal bool ReportEnabled => _mode == TargetMode.Report;
 
         internal PlayerTargeting(LocalMenuSettings settings)
         {
@@ -54,16 +63,24 @@ namespace FuckAllCheatersMenu
             _menu = manager;
             manager.Register("Player Tools", new MenuEntry("Profile Gun", () =>
             {
-                _profileMode = !_profileMode;
+                _mode = _mode == TargetMode.Profile ? TargetMode.Off : TargetMode.Profile;
                 _triggerHeld = true;
-                manager.Status = _profileMode ? "Profile Gun: point and press opposite trigger"
-                    : "Profile Gun disabled";
-            }, () => _profileMode));
+                manager.Status = _mode == TargetMode.Profile
+                    ? "Profile Gun: aim + press opposite trigger" : "Profile Gun disabled";
+            }, () => ProfileEnabled));
+            manager.Register("Player Tools", new MenuEntry("Report Gun (Draft)", () =>
+            {
+                _mode = _mode == TargetMode.Report ? TargetMode.Off : TargetMode.Report;
+                _triggerHeld = true;
+                manager.Status = _mode == TargetMode.Report
+                    ? "Report Gun: creates LOCAL review drafts only"
+                    : "Report Gun disabled";
+            }, () => ReportEnabled));
         }
 
         public void Tick(float deltaTime)
         {
-            if (!_profileMode || !PhotonNetwork.InRoom)
+            if (_mode == TargetMode.Off || !PhotonNetwork.InRoom)
             {
                 _triggerHeld = false;
                 return;
@@ -98,12 +115,20 @@ namespace FuckAllCheatersMenu
             SelectedPlayer? player = FindAimTarget(hand.position, hand.forward);
             if (player == null)
             {
-                _menu!.Status = "Profile Gun: no player under pointer";
+                _menu!.Status = "Player Gun: no visible player under pointer";
                 return;
             }
 
-            OnProfileSelected?.Invoke(player);
-            _menu!.Status = "Selected " + player.Name + " | " + player.UserId;
+            if (_mode == TargetMode.Profile)
+            {
+                OnProfileSelected?.Invoke(player);
+                _menu!.Status = "Selected " + player.Name + " | " + player.UserId;
+            }
+            else
+            {
+                OnReportSelected?.Invoke(player);
+                _menu!.Status = "Review draft: " + player.Name + " | no game report sent";
+            }
         }
 
         internal static SelectedPlayer? FindAimTarget(Vector3 origin, Vector3 forward)

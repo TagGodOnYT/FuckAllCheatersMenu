@@ -496,6 +496,37 @@ namespace FuckAllCheatersMenu
             }
         }
 
+        public void OpenReportDraft(PlayerTargeting.SelectedPlayer player)
+        {
+            _reviews.Offer("MANUAL_SELECTION", player.UserId,
+                player.Name, "Player manually selected with Report Gun", null, player.RoomCode);
+            IncidentReviewQueue.Case? item = null;
+            foreach (IncidentReviewQueue.Case candidate in _reviews.Pending)
+            {
+                if (candidate.UserId == player.UserId &&
+                    candidate.Kind == "MANUAL_SELECTION")
+                {
+                    item = candidate;
+                    break;
+                }
+            }
+
+            if (item == null)
+            {
+                _modules.Status = "Review queue full or this player already reviewed";
+                return;
+            }
+
+            _reviewNote = "";
+            _reviewSeenRevision = _reviews.Revision;
+            _latchedOpen = true;
+            if (!_open)
+            {
+                SetOpen(true);
+            }
+            OpenReviewCase(item);
+        }
+
         private void ShowSidePanel(string info)
         {
             _sideText.text = info;
