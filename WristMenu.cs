@@ -196,6 +196,11 @@ namespace FuckAllCheatersMenu
                 return;
             }
 
+            if (_specialName == "KEYBOARD" && _reviewCase != null)
+            {
+                PollDesktopNoteInput();
+            }
+
             var tagger = GorillaTagger.Instance;
             Transform? wrist = tagger == null ? null :
                 (rightHandMenu ? tagger.rightHandTransform : tagger.leftHandTransform);
@@ -599,6 +604,7 @@ namespace FuckAllCheatersMenu
 
         public void OpenReviewList()
         {
+            HideSidePanel();
             var entries = new List<MenuEntry>();
             if (_reviews.Pending.Count == 0)
             {
@@ -624,6 +630,12 @@ namespace FuckAllCheatersMenu
             {
                 OpenReviewList();
                 return;
+            }
+
+            if (!ReferenceEquals(_reviewCase, item))
+            {
+                // Never reuse the previous player's note on a new case.
+                _reviewNote = "";
             }
 
             _reviewCase = item;
@@ -653,6 +665,50 @@ namespace FuckAllCheatersMenu
                 new MenuEntry("Return to Queue", OpenReviewList)
             };
             OpenSpecial("REVIEW", entries);
+        }
+
+        // Optional PC keyboard input while a VR review note is open.
+        // No input polling or text parsing happens during ordinary play.
+        private void PollDesktopNoteInput()
+        {
+            string typed;
+            try
+            {
+                typed = Input.inputString;
+            }
+            catch (InvalidOperationException)
+            {
+                // The old Input Manager may be disabled by the game.
+                return;
+            }
+
+            if (string.IsNullOrEmpty(typed))
+            {
+                return;
+            }
+
+            foreach (char character in typed)
+            {
+                if (character == '\b')
+                {
+                    if (_reviewNote.Length > 0)
+                    {
+                        _reviewNote = _reviewNote.Substring(0, _reviewNote.Length - 1);
+                    }
+                }
+                else if (character == '\r' || character == '\n')
+                {
+                    OpenReviewCase(_reviewCase);
+                    return;
+                }
+                else if (!char.IsControl(character) && _reviewNote.Length < 140)
+                {
+                    _reviewNote += character;
+                }
+            }
+
+            _sideText.text = "REVIEW NOTE\n\n" +
+                (_reviewNote.Length == 0 ? "(empty)" : _reviewNote);
         }
 
         private void OpenReviewKeyboard()
