@@ -12,8 +12,9 @@ world-space movement velocity. The normal, fast and infected boost settings
 are scene-configured and should be read at runtime.
 
 ## Detector
-- Only the active vanilla `GorillaTagManager` is evaluated. Other, unknown,
-  custom, Hunt, Paintbrawl and special movement modes are **not classified**
+- Only the active vanilla `GorillaTagManager` (Tag/Infection) or
+  `CasualGameMode` is evaluated. Other, unknown, custom, Hunt,
+  Paintbrawl and special movement modes are **not classified**
   by these thresholds.
 - Sample remote head position every 0.25s. Measure **horizontal X/Z**
   displacement divided by elapsed time. Do not compare full 3D head distance.
@@ -46,3 +47,12 @@ horizontal displacements; never equate a client-side flag with cheating.
 Prior commit: `f69ced4338df5e1ab2ef7702b3848f4c1e36764d`. All this feature's source changes are in one
 commit. Compile and test against the actual installed Gorilla Tag managed
 assemblies before release.
+
+## v0.8.22 QA adjustment: support vanilla Casual
+
+The first contextual version conservatively skipped all non-Tag manager
+types. A source check confirmed `CasualGameMode : GorillaGameManager`
+uses the base slow-speed setup, so vanilla Casual is now evaluated
+with `slowJumpLimit` and the same horizontal/falling filter.
+Unknown/custom/special modes remain out of scope.
+Rollback: `de5eefafa1988b7674e3c3baf6476ff8ec1f211f`.

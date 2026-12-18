@@ -33,28 +33,39 @@ namespace FuckAllCheatersMenu
         {
             allowance = default;
 
-            // Don't invent legal movement thresholds for Hunt, Paintbrawl,
-            // custom game modes or special movement rules. The active
-            // classic Tag/Infection manager is our only trusted context.
-            GorillaTagManager? manager = GorillaGameManager.instance as GorillaTagManager;
-            if (manager == null || manager.GetType() != typeof(GorillaTagManager) ||
-                player == null)
+            // Apply only to known vanilla Tag/Infection or Casual.
+            // Custom, Hunt, Paintbrawl and special movement modes can
+            // legitimately have very different velocity rules.
+            GorillaGameManager? active = GorillaGameManager.instance;
+            if (player == null || active == null)
             {
                 return false;
             }
 
-            float slow = manager.slowJumpLimit;
-            float fast = manager.fastJumpLimit;
-            if (!FinitePositive(slow) || !FinitePositive(fast))
+            bool classicTag = active.GetType() == typeof(GorillaTagManager);
+            bool classicCasual = active.GetType() == typeof(CasualGameMode);
+            if (!classicTag && !classicCasual)
             {
                 return false;
             }
 
-            fast = Mathf.Max(slow, fast);
+            float slow = active.slowJumpLimit;
+            float fast = active.fastJumpLimit;
+            if (!FinitePositive(slow) || (classicTag && !FinitePositive(fast)))
+            {
+                return false;
+            }
+
+            fast = classicTag ? Mathf.Max(slow, fast) : slow;
             float launchReference = slow;
             string role = "Normal";
 
-            if (manager.isCurrentlyTag)
+            GorillaTagManager? manager = active as GorillaTagManager;
+            if (classicCasual)
+            {
+                role = "Casual";
+            }
+            else if (manager != null && manager.isCurrentlyTag)
             {
                 // Rock Monkey applies only to the player who is "it".
                 // Keep a 3x base margin even if older serialized fast
@@ -66,7 +77,7 @@ namespace FuckAllCheatersMenu
                     role = "Rock Monkey";
                 }
             }
-            else if (IsInfected(manager, player))
+            else if (manager != null && IsInfected(manager, player))
             {
                 int total = GameMode.ParticipatingPlayers.Count;
                 int infected = manager.currentInfected.Count;
