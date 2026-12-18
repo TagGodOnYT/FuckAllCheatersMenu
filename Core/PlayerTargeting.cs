@@ -153,7 +153,11 @@ namespace FuckAllCheatersMenu
                 }
             }
 
-            if (Time.unscaledTime >= _nextBeamUpdate)
+            // A held lock needs headset-refresh-rate tracking. Only the
+            // idle aiming orb is throttled to 20 Hz; locked tracking reads
+            // one cached VRRig transform and performs no physics raycast.
+            if ((_lockedRig != null && _triggerHeld) ||
+                Time.unscaledTime >= _nextBeamUpdate)
             {
                 _nextBeamUpdate = Time.unscaledTime + 0.05f;
                 UpdateBeam(origin, direction);
