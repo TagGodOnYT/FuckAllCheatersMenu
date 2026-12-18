@@ -25,6 +25,9 @@ namespace FuckAllCheatersMenu
         private const int PageSize = 8;
         private readonly Text _status;
         private readonly Text _pageLabel;
+        private readonly GameObject _sidePanel;
+        private readonly Renderer _sideRenderer;
+        private readonly Text _sideText;
         private readonly PhysicalButton[] _buttons;
         private readonly ModuleManager _modules;
         private readonly LocalDiagnostics _diagnostics;
@@ -119,6 +122,22 @@ namespace FuckAllCheatersMenu
             _status.color = new Color32(189, 161, 173, 255);
             _status.rectTransform.sizeDelta = new Vector2(254f, 23f);
 
+            // Side page follows the same wrist transform as the main menu;
+            // it is allocated once, not recreated every frame.
+            _sidePanel = CreateCube("FACM Side Page",
+                new Vector3(0.306f, 0f, 0.006f),
+                new Vector3(0.275f, 0.450f, 0.013f));
+            _sideRenderer = _sidePanel.GetComponent<Renderer>();
+            _sideText = AddText("", 0f, 14, font);
+            _sideText.rectTransform.anchoredPosition = new Vector2(306f, 0f);
+            _sideText.rectTransform.sizeDelta = new Vector2(246f, 402f);
+            _sideText.alignment = TextAnchor.UpperLeft;
+            _sideText.supportRichText = false;
+            _sideText.resizeTextForBestFit = true;
+            _sideText.resizeTextMinSize = 10;
+            _sidePanel.SetActive(false);
+            _sideText.gameObject.SetActive(false);
+
             BuildHome();
 
             _buttons = new PhysicalButton[PageSize + 3];
@@ -207,6 +226,10 @@ namespace FuckAllCheatersMenu
                 // Theme changes only swap shared materials. Geometry persists.
                 Paint(_rimRenderer, CurrentRim);
                 Paint(_headerRenderer, CurrentAccent);
+                if (_sidePanel.activeSelf)
+                {
+                    Paint(_sideRenderer, BodyColor);
+                }
             }
 
             _canvas.worldCamera = Camera.main;
@@ -383,6 +406,7 @@ namespace FuckAllCheatersMenu
             }
 
             entries.Add(new MenuEntry("Incident Review", OpenReviewList));
+            entries.Add(new MenuEntry("Hide Side Panel", HideSidePanel));
             entries.Add(new MenuEntry("Close Menu", CloseMenu));
             _homeEntries = entries.ToArray();
         }
@@ -453,6 +477,38 @@ namespace FuckAllCheatersMenu
             RefreshPage();
         }
 
+        public void OpenProfile(PlayerTargeting.SelectedPlayer player)
+        {
+            ShowSidePanel("PLAYER PROFILE\n\n" +
+                "Name: " + player.Name + "\n" +
+                "User ID: " + player.UserId + "\n" +
+                "Actor: " + player.ActorNumber + "\n" +
+                "Room: " + player.RoomCode + "\n" +
+                "Players: " + player.PlayerCount + "\n" +
+                "Distance: " + player.DistanceMeters.ToString("F1") + " m\n" +
+                "Ping: " + player.Ping + " ms\n" +
+                "FPS: " + player.Fps + "\n\n" +
+                "Observed locally; not a cheat verdict.");
+            _latchedOpen = true;
+            if (!_open)
+            {
+                SetOpen(true);
+            }
+        }
+
+        private void ShowSidePanel(string info)
+        {
+            _sideText.text = info;
+            _sidePanel.SetActive(true);
+            _sideText.gameObject.SetActive(true);
+        }
+
+        public void HideSidePanel()
+        {
+            _sidePanel.SetActive(false);
+            _sideText.gameObject.SetActive(false);
+        }
+
         public void OpenReviewList()
         {
             var entries = new List<MenuEntry>();
@@ -483,6 +539,11 @@ namespace FuckAllCheatersMenu
             }
 
             _reviewCase = item;
+            ShowSidePanel("REVIEW #" + item.Number + "\n\n" +
+                item.Player + "\nID: " + item.UserId +
+                "\nRoom: " + item.RoomCode + "\n\n" +
+                item.Kind + "\n" + item.Reason +
+                "\n\nNote: " + (_reviewNote.Length == 0 ? "(empty)" : _reviewNote));
             var entries = new List<MenuEntry>
             {
                 new MenuEntry("Type Review Note", OpenReviewKeyboard),
@@ -522,6 +583,7 @@ namespace FuckAllCheatersMenu
                     if (_reviewNote.Length < 140)
                     {
                         _reviewNote += typed;
+                        _sideText.text = "REVIEW NOTE\n\n" + _reviewNote;
                     }
                 }));
             }
@@ -531,6 +593,7 @@ namespace FuckAllCheatersMenu
                 if (_reviewNote.Length < 140)
                 {
                     _reviewNote += " ";
+                    _sideText.text = "REVIEW NOTE\n\n" + _reviewNote;
                 }
             }));
             entries.Add(new MenuEntry("Delete", () =>
@@ -538,9 +601,14 @@ namespace FuckAllCheatersMenu
                 if (_reviewNote.Length > 0)
                 {
                     _reviewNote = _reviewNote.Substring(0, _reviewNote.Length - 1);
+                    _sideText.text = "REVIEW NOTE\n\n" + _reviewNote;
                 }
             }));
-            entries.Add(new MenuEntry("Clear Note", () => _reviewNote = ""));
+            entries.Add(new MenuEntry("Clear Note", () =>
+            {
+                _reviewNote = "";
+                _sideText.text = "REVIEW NOTE\n\n(empty)";
+            }));
             entries.Add(new MenuEntry("Done", () => OpenReviewCase(_reviewCase)));
             OpenSpecial("KEYBOARD", entries);
         }
@@ -565,6 +633,7 @@ namespace FuckAllCheatersMenu
                     }
                     _reviewCase = null;
                     _reviewNote = "";
+                    HideSidePanel();
                     OpenReviewList();
                 }),
                 new MenuEntry("NO: Return", () => OpenReviewCase(item))

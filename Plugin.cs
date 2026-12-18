@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace FuckAllCheatersMenu
 {
-    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.8.7")]
+    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.8.8")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private WristMenu? _menu;
@@ -18,6 +18,7 @@ namespace FuckAllCheatersMenu
         private SafetyEvidence? _safety;
         private VrSafetyNotifications? _alerts;
         private PlayerNameplates? _nameplates;
+        private PlayerTargeting? _playerTargeting;
         private Vector3 _mountOffset;
         private Vector3 _mountEuler;
 
@@ -53,6 +54,9 @@ namespace FuckAllCheatersMenu
             _nameplates = new PlayerNameplates(_reportMonitor);
             _modules.AddModule(_reportMonitor);
             _modules.AddModule(_nameplates);
+            _playerTargeting = new PlayerTargeting(_settings);
+            _playerTargeting.OnProfileSelected = player => _menu?.OpenProfile(player);
+            _modules.AddModule(_playerTargeting);
             CreateMenu();
             // The hang watchdog instruments every RPC it observes and takes
             // synchronization locks on those hot paths. It's diagnostic,
