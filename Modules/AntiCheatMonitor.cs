@@ -90,7 +90,10 @@ namespace FuckAllCheatersMenu
                 Clear();
             }
 
-            while (_pending.TryDequeue(out var report))
+            // Bound work per Unity frame. A flood of SendReport calls must
+            // not keep the main thread draining the observer indefinitely.
+            int processed = 0;
+            while (processed++ < 48 && _pending.TryDequeue(out var report))
             {
                 if (room == null)
                 {
