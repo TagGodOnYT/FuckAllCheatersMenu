@@ -24,6 +24,7 @@ namespace FuckAllCheatersMenu
         private int _stopping;
         private int _writtenJson;
         private int _dropped;
+        private bool _legacyTsvHeaderChecked;
         private string? _error;
 
         private readonly struct Line
@@ -122,6 +123,14 @@ namespace FuckAllCheatersMenu
                 {
                     try
                     {
+                        if (!_legacyTsvHeaderChecked)
+                        {
+                            if (File.Exists(_tsvPath))
+                            {
+                                MigrateLegacyEvidenceHeader(_tsvPath);
+                            }
+                            _legacyTsvHeaderChecked = true;
+                        }
                         AppendRotating(_tsvPath, tsv.ToString(), TsvHeader);
                     }
                     catch (Exception error)
@@ -148,13 +157,6 @@ namespace FuckAllCheatersMenu
         private static void AppendRotating(string path, string text, string? header)
         {
             bool exists = File.Exists(path);
-            if (exists && header != null)
-            {
-                // v0.8.6 added RoomCode to TSV output. Old five-column
-                // files need a one-time background migration; never write
-                // six-column records under a five-column header.
-                MigrateLegacyEvidenceHeader(path);
-            }
             if (exists && new FileInfo(path).Length >= RotateAtBytes)
             {
                 File.Copy(path, path + ".previous", true);
