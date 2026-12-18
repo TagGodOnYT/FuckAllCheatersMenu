@@ -17,7 +17,8 @@ namespace FuckAllCheatersMenu
             _writer = writer;
         }
 
-        public void Save(string type, string userId, string player, string reason, float? speed, string roomCode)
+        public void Save(string type, string userId, string player, string reason,
+            float? speed, string roomCode, float? threshold = null, string movementClass = "")
         {
             if (!Enabled)
             {
@@ -46,7 +47,7 @@ namespace FuckAllCheatersMenu
             DateTime timestamp = DateTime.UtcNow;
             var json = new StringBuilder(900);
             json.Append('{');
-            First(json, "schema", "facm.incident.v1");
+            First(json, "schema", "facm.incident.v2");
             Add(json, "incidentId", incidentId);
             Add(json, "timestampUtc", timestamp.ToString("O", CultureInfo.InvariantCulture));
             Add(json, "kind", type);
@@ -65,10 +66,18 @@ namespace FuckAllCheatersMenu
             {
                 json.Append(",\"nominalSampleIntervalSeconds\":0.25");
                 json.Append(",\"requiredConsecutiveSamples\":3");
-                json.Append(",\"speedThresholdMetersPerSecond\":45");
+                if (threshold.HasValue && !float.IsNaN(threshold.Value) &&
+                    !float.IsInfinity(threshold.Value))
+                {
+                    json.Append(",\"horizontalSpeedThresholdMetersPerSecond\":");
+                    json.Append(threshold.Value.ToString("0.###", CultureInfo.InvariantCulture));
+                }
+
+                Add(json, "movementClass", movementClass);
+                Add(json, "measuredComponent", "horizontal_head_displacement_only");
                 if (speed.HasValue && !float.IsNaN(speed.Value) && !float.IsInfinity(speed.Value))
                 {
-                    json.Append(",\"peakHeadSpeedMetersPerSecond\":");
+                    json.Append(",\"peakHorizontalHeadSpeedMetersPerSecond\":");
                     json.Append(speed.Value.ToString("0.###", CultureInfo.InvariantCulture));
                 }
             }
@@ -101,7 +110,15 @@ namespace FuckAllCheatersMenu
             readable.AppendLine("Reason       : " + Human(reason, 200));
             if (speed.HasValue && !float.IsNaN(speed.Value) && !float.IsInfinity(speed.Value))
             {
-                readable.AppendLine("Peak speed   : " + speed.Value.ToString("0.0", CultureInfo.InvariantCulture) + " m/s");
+                readable.AppendLine("Peak horiz.  : " +
+                    speed.Value.ToString("0.0", CultureInfo.InvariantCulture) + " m/s");
+                if (threshold.HasValue)
+                {
+                    readable.AppendLine("Threshold    : " +
+                        threshold.Value.ToString("0.0", CultureInfo.InvariantCulture) + " m/s");
+                    readable.AppendLine("Movement role: " + movementClass);
+                    readable.AppendLine("Fall filter  : downward velocity <= -2.5 m/s excluded");
+                }
             }
             readable.AppendLine("Assessment   : UNVERIFIED (review required)");
             readable.AppendLine("Limitations  : " + note);

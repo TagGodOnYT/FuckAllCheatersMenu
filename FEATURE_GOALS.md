@@ -73,3 +73,11 @@ or use a branch at the pre-feature checkpoint.
 | Touchable close **X** on wrist side panel (v0.8.20) | `84552a3a5f578af9c0bc50bf2dbba57ba0fee0e7` | `dd8bb5bdf634b6033dd93517a27afa9dcca439c5` |
 
 All checkpoints above are **source commits**, not runtime-tested releases. They should be compiled against the actual installed Gorilla Tag assemblies and verified in VR before claiming compatibility. The input gun points from finger bones and does **not** use controller-forward angles anymore; finger tracking availability should be checked for both Oculus and SteamVR. The observed AC count refers to local `MonkeAgent.SendReport` calls, not a server-exposed anti-cheat score.
+
+## v0.8.21 checkpoint: context-aware horizontal movement evidence
+
+Replaces the blanket 45 m/s **3D head displacement** rule with a conservative
+contextual horizontal-only threshold. Rock has a 3x base allowance, Lava
+follows infection interpolation, and downward falling samples are ignored.
+Unrecognized game modes are skipped, and every finding remains unverified.
+Prior rollback commit: `f69ced4338df5e1ab2ef7702b3848f4c1e36764d`.

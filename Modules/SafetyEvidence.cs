@@ -13,7 +13,6 @@ namespace FuckAllCheatersMenu
     internal sealed class SafetyEvidence : ILocalModule, IDisposable
     {
         private const float SampleInterval = 0.25f;
-        private const float ExtremeMetersPerSecond = 45f;
         private const int RequiredConsecutiveSamples = 3;
         private readonly ConcurrentQueue<Observation> _pending = new();
         private readonly Dictionary<string, MotionSample> _motion = new();
@@ -41,13 +40,18 @@ namespace FuckAllCheatersMenu
             internal readonly string Reason;
             internal readonly float Cooldown;
             internal readonly float? PeakHeadSpeed;
+            internal readonly float? HorizontalThreshold;
+            internal readonly string MovementClass;
             internal readonly string RoomCode;
 
             internal Observation(string type, string userId, string player, string reason, float cooldown,
-                float? peakHeadSpeed = null, string roomCode = "")
+                float? peakHeadSpeed = null, string roomCode = "",
+                float? horizontalThreshold = null, string movementClass = "")
             {
                 PeakHeadSpeed = peakHeadSpeed;
                 RoomCode = roomCode;
+                HorizontalThreshold = horizontalThreshold;
+                MovementClass = movementClass;
                 Type = type;
                 UserId = userId;
                 Player = player;
@@ -63,6 +67,7 @@ namespace FuckAllCheatersMenu
             internal int Consecutive;
             internal float Highest;
             internal float LastAlert;
+            internal string Role = "";
         }
 
         public SafetyEvidence(VrSafetyNotifications hud, Action<string> log, string path,
@@ -137,16 +142,20 @@ namespace FuckAllCheatersMenu
                 userId ?? string.Empty, string.Empty, reason, 20f, null, _roomCodeSnapshot));
         }
 
-        private void FlagMovement(string id, string name, float speed)
+        private void FlagMovement(string id, string name, float speed,
+            float threshold, string role)
         {
             if (_pending.Count >= 256)
             {
                 return;
             }
 
+            string reason = "Sustained horizontal head speed " +
+                speed.ToString("F1", CultureInfo.InvariantCulture) + " m/s exceeds " +
+                threshold.ToString("F1", CultureInfo.InvariantCulture) + " m/s " +
+                role + " allowance (3 samples; falling excluded; unverified)";
             _pending.Enqueue(new Observation("MOVEMENT_ANOMALY", id, name,
-                "Sustained observed head speed " + speed.ToString("F1", CultureInfo.InvariantCulture) +
-                " m/s (3 consecutive 0.25s samples, not verified cheating)", 60f, speed, _roomCodeSnapshot));
+                reason, 60f, speed, _roomCodeSnapshot, threshold, role));
         }
 
         public void Tick(float deltaTime)
@@ -206,7 +215,8 @@ namespace FuckAllCheatersMenu
                 {
                     Persist(observation, roomCode);
                     _reports.Save(observation.Type, observation.UserId, observation.Player,
-                        observation.Reason, observation.PeakHeadSpeed, roomCode);
+                        observation.Reason, observation.PeakHeadSpeed, roomCode,
+                        observation.HorizontalThreshold, observation.MovementClass);
                 }
 
                 if (_visualAlerts)
@@ -281,6 +291,14 @@ namespace FuckAllCheatersMenu
                 string id = player.UserId;
                 _seen.Add(id);
 
+                // Only inspect movement with recognized classic Tag/Infection
+                // rules. Never assume custom modes share these speed limits.
+                if (!MovementSpeedPolicy.TryGet(player, out MovementAllowance allowance))
+                {
+                    _motion.Remove(id);
+                    continue;
+                }
+
                 Vector3 position = rig.headMesh.transform.position;
                 if (!Finite(position))
                 {
@@ -299,25 +317,39 @@ namespace FuckAllCheatersMenu
                     {
                         Position = position,
                         Time = now,
-                        LastAlert = -1000f
+                        LastAlert = -1000f,
+                        Role = allowance.Role
                     };
                     _motion.Add(id, sample);
                     continue;
                 }
 
                 float dt = now - sample.Time;
-                if (dt < 0.16f || dt > 0.9f)
+                if (sample.Role != allowance.Role || dt < 0.16f || dt > 0.9f)
                 {
+                    // Reset across role changes, stalled frame updates and
+                    // fresh snapshots; don't combine unlike contexts.
                     sample.Consecutive = 0;
                     sample.Highest = 0f;
                 }
                 else
                 {
-                    float speed = Vector3.Distance(sample.Position, position) / dt;
-                    if (speed > ExtremeMetersPerSecond)
+                    Vector3 movement = position - sample.Position;
+                    float verticalSpeed = movement.y / dt;
+                    float horizontalSpeed = MovementSpeedPolicy.HorizontalSpeed(
+                        movement.x, movement.z, dt);
+
+                    // Gravity is not cheating: ignore sustained descending
+                    // movement altogether instead of letting falling speed
+                    // produce a fake extreme head-velocity reading.
+                    bool falling = verticalSpeed <=
+                        MovementSpeedPolicy.FallingVerticalMetersPerSecond;
+                    if (!falling && !float.IsInfinity(horizontalSpeed) &&
+                        !float.IsNaN(horizontalSpeed) &&
+                        horizontalSpeed > allowance.HorizontalThreshold)
                     {
                         sample.Consecutive++;
-                        sample.Highest = Mathf.Max(sample.Highest, speed);
+                        sample.Highest = Mathf.Max(sample.Highest, horizontalSpeed);
                     }
                     else
                     {
@@ -331,12 +363,14 @@ namespace FuckAllCheatersMenu
                         sample.LastAlert = now;
                         FlagMovement(id,
                             AntiCheatMonitor.Clean(player.SanitizedNickName ?? player.NickName ?? "Player", 32),
-                            sample.Highest);
+                            sample.Highest, allowance.HorizontalThreshold,
+                            allowance.Role);
                         sample.Consecutive = 0;
                         sample.Highest = 0f;
                     }
                 }
 
+                sample.Role = allowance.Role;
                 sample.Position = position;
                 sample.Time = now;
             }

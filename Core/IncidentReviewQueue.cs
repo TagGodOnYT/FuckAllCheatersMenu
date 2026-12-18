@@ -119,7 +119,7 @@ namespace FuckAllCheatersMenu
             if (item.PeakSpeed.HasValue && !float.IsNaN(item.PeakSpeed.Value) &&
                 !float.IsInfinity(item.PeakSpeed.Value))
             {
-                json.Append(",\"peakHeadSpeedMetersPerSecond\":");
+                json.Append(",\"peakHorizontalHeadSpeedMetersPerSecond\":");
                 json.Append(item.PeakSpeed.Value.ToString("0.###", CultureInfo.InvariantCulture));
             }
             json.Append(",\"officialGameReportSent\":false}");
