@@ -1,6 +1,6 @@
 # FACM feature goals, status and exact rollback checkpoints
 
-Source branch: `master`. **Current build v0.8.16 has not been compiled
+Source branch: `master`. **Current build v0.8.24 has not been compiled
 against the installed Gorilla Tag assemblies or tested inside VR.** Every
 commit below is a source-control checkpoint, not a claim of runtime success.
 
@@ -81,3 +81,32 @@ contextual horizontal-only threshold. Rock has a 3x base allowance, Lava
 follows infection interpolation, and downward falling samples are ignored.
 Unrecognized game modes are skipped, and every finding remains unverified.
 Prior rollback commit: `f69ced4338df5e1ab2ef7702b3848f4c1e36764d`.
+
+## New menu checkpoints: v0.8.23 and v0.8.24
+
+| Feature | Commit | Source state before feature |
+|---|---|---|
+| Hardcoded menu mount 3 cm up / 4 cm back; removes config mount values | `12bc06e6ede054e622cfccc911a0803e01ab1165` | `3998b1cca7d824eddde813135af07dcff4b23755` |
+| Dynamic wrist menu size, offset, fingertip marker and touch tolerance using GTPlayer.scale | `f3e58654499737c9ab562464f418b883a62e6eb0` | `12bc06e6ede054e622cfccc911a0803e01ab1165` |
+
+## Deferred goal: flight / platforms review candidate
+
+**Not implemented.** Proposed heuristic: a player appears airborne for
+more than one second without descending. This is **not** sufficient proof of
+flight or platforms. A remote head position is not a reliable ground-contact
+sensor. Legitimate gliding, ziplines, handholds, physics platforms, prolonged
+jumps, climbing, water, changes of scale, and network interpolation can all
+produce the same observation. A future design should:
+- Establish an authoritative or reliable remote ground/contact observation,
+  not infer ground state purely from head height.
+- Distinguish actual horizontal displacement, vertical motion and moving
+  surfaces. Exclude valid transport and environmental mechanics.
+- Track a duration and consecutive samples with tolerance for packet jitter,
+  deserialization corrections and teleport transitions.
+- Only create an *unverified* local review candidate after sustained,
+  corroborated evidence. Never mark a player or submit a game report on this
+  heuristic alone.
+- Remain disabled until we can validate both legitimate platform and flight
+  behavior in controlled test rooms.
+
+This goal is recorded only; no code was enabled or thresholds changed.
