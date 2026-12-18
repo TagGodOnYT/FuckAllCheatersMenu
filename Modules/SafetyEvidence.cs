@@ -23,6 +23,7 @@ namespace FuckAllCheatersMenu
         private readonly VrSafetyNotifications _hud;
         private readonly Action<string> _log;
         private readonly string _path;
+        private readonly LocalIncidentReports _reports;
         private object? _room;
         private float _nextMotionSample;
         private bool _writeWarningShown;
@@ -36,9 +37,12 @@ namespace FuckAllCheatersMenu
             internal readonly string Player;
             internal readonly string Reason;
             internal readonly float Cooldown;
+            internal readonly float? PeakHeadSpeed;
 
-            internal Observation(string type, string userId, string player, string reason, float cooldown)
+            internal Observation(string type, string userId, string player, string reason, float cooldown,
+                float? peakHeadSpeed = null)
             {
+                PeakHeadSpeed = peakHeadSpeed;
                 Type = type;
                 UserId = userId;
                 Player = player;
@@ -56,11 +60,12 @@ namespace FuckAllCheatersMenu
             internal float LastAlert;
         }
 
-        public SafetyEvidence(VrSafetyNotifications hud, Action<string> log, string path)
+        public SafetyEvidence(VrSafetyNotifications hud, Action<string> log, string path, string reportPath)
         {
             _hud = hud;
             _log = log;
             _path = path;
+            _reports = new LocalIncidentReports(reportPath, log);
         }
 
         public void Register(ModuleManager manager)
@@ -78,6 +83,28 @@ namespace FuckAllCheatersMenu
                 manager.Status = _movementChecks ? "Passive movement checks enabled" : "Movement checks disabled";
             }, () => _movementChecks));
 
+            manager.Register("Safety", new MenuEntry("Save JSON Reports", () =>
+            {
+                _reports.Enabled = !_reports.Enabled;
+                manager.Status = _reports.Enabled ? "Local JSON reports enabled" : "Local JSON reports disabled";
+            }, () => _reports.Enabled));
+
+            manager.Register("Safety", new MenuEntry("Report File Status", () =>
+            {
+                manager.Status = "JSON reports: " + _reports.WrittenCount +
+                    " this session | BepInEx/FACM-Reports.jsonl";
+            }));
+        }
+
+        public void AntiCheatSignal(string userId, string player, string reason)
+        {
+            if (_pending.Count >= 256 || string.IsNullOrEmpty(userId))
+            {
+                return;
+            }
+
+            // This is a SendReport invocation, NOT a confirmed backend submission.
+            _pending.Enqueue(new Observation("ANTICHEAT_SIGNAL", userId, player, reason, 30f));
         }
 
         public void NetworkGuard(string reason, string? userId)
@@ -102,7 +129,7 @@ namespace FuckAllCheatersMenu
 
             _pending.Enqueue(new Observation("MOVEMENT_ANOMALY", id, name,
                 "Sustained observed head speed " + speed.ToString("F1", CultureInfo.InvariantCulture) +
-                " m/s (3 consecutive 0.25s samples, not verified cheating)", 60f));
+                " m/s (3 consecutive 0.25s samples, not verified cheating)", 60f, speed));
         }
 
         public void Tick(float deltaTime)
@@ -135,7 +162,7 @@ namespace FuckAllCheatersMenu
             while (processed++ < 48 && _pending.TryDequeue(out var observation))
             {
                 float now = Time.unscaledTime;
-                string key = observation.Type + "|" + observation.UserId;
+                string key = observation.Type + "|" + observation.UserId + "|" + observation.Reason;
                 if (_lastEvent.TryGetValue(key, out float previous) &&
                     now - previous < observation.Cooldown)
                 {
@@ -144,9 +171,16 @@ namespace FuckAllCheatersMenu
 
                 _lastEvent[key] = now;
                 Persist(observation);
+                _reports.Save(observation.Type, observation.UserId, observation.Player,
+                    observation.Reason, observation.PeakHeadSpeed);
 
                 if (_visualAlerts)
                 {
+                    if (observation.Type == "ANTICHEAT_SIGNAL")
+                    {
+                        // Don't treat normal game anti-cheat signals as safety alarms.
+                        continue;
+                    }
                     if (observation.Type == "MOVEMENT_ANOMALY")
                     {
                         _hud.Show("Unusual movement observed",

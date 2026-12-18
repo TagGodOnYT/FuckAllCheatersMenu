@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace FuckAllCheatersMenu
 {
-    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.8.0")]
+    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.8.1")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private WristMenu? _menu;
@@ -24,7 +24,8 @@ namespace FuckAllCheatersMenu
         {
             _alerts = new VrSafetyNotifications();
             _safety = new SafetyEvidence(_alerts, message => Logger.LogInfo(message),
-                Path.Combine(Paths.BepInExRootPath, "FACM-Evidence.tsv"));
+                Path.Combine(Paths.BepInExRootPath, "FACM-Evidence.tsv"),
+                Path.Combine(Paths.BepInExRootPath, "FACM-Reports.jsonl"));
             _antiCrash = new AntiCrash(message => Logger.LogInfo(message));
             _antiCrash.OnUnsafeNetworkEvent = (reason, sender) => _safety?.NetworkGuard(reason, sender);
             _mountOffset = new Vector3(
@@ -41,13 +42,14 @@ namespace FuckAllCheatersMenu
             _modules.AddModule(_settings);
             _modules.AddModule(_safety!);
             _reportMonitor = new AntiCheatMonitor(message => Logger.LogInfo(message));
+            _reportMonitor.OnAntiCheatSignal = (id, name, reason) => _safety?.AntiCheatSignal(id, name, reason);
             _nameplates = new PlayerNameplates(_reportMonitor);
             _modules.AddModule(_reportMonitor);
             _modules.AddModule(_nameplates);
             CreateMenu();
             _watchdog = new HangWatchdog(Path.Combine(Paths.BepInExRootPath, "FACM-Hang.log"),
                 message => Logger.LogInfo(message));
-            Logger.LogInfo("FACM 0.8.0 template-style menu ready: stick click, hold Y/B, left grip+trigger, or F8.");
+            Logger.LogInfo("FACM 0.8.1 local JSON incident reports enabled: BepInEx/FACM-Reports.jsonl.");
         }
 
         private void LateUpdate()

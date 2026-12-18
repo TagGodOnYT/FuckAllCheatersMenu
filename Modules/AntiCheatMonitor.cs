@@ -11,13 +11,14 @@ namespace FuckAllCheatersMenu
     {
         private const string PatchId = "com.nexa.fuckallcheatersmenu.reportobserver";
         private static AntiCheatMonitor? _instance;
-        private readonly ConcurrentQueue<(string Id, string Reason)> _pending = new();
+        private readonly ConcurrentQueue<(string Id, string Reason, string Name)> _pending = new();
         private readonly Dictionary<string, ReportInfo> _reports = new();
         private readonly Action<string> _log;
         private readonly Harmony _harmony = new Harmony(PatchId);
         private MethodInfo? _target;
         private object? _room;
         private ModuleManager? _manager;
+        public Action<string, string, string>? OnAntiCheatSignal { get; set; }
         public bool ShowReports { get; private set; } = true;
         public bool Available => _target != null;
 
@@ -63,14 +64,14 @@ namespace FuckAllCheatersMenu
             }
         }
 
-        private static void ObserveReport(string __0, string __1)
+        private static void ObserveReport(string __0, string __1, string __2)
         {
             // Observation only. No return value, argument changes or report suppression.
             try
             {
                 if (_instance != null && !string.IsNullOrEmpty(__1) && _instance._pending.Count < 256)
                 {
-                    _instance._pending.Enqueue((__1, __0 ?? "Unspecified"));
+                    _instance._pending.Enqueue((__1, __0 ?? "Unspecified", __2 ?? ""));
                 }
             }
             catch
@@ -110,6 +111,16 @@ namespace FuckAllCheatersMenu
                 info.Count++;
                 info.LatestReason = Clean(report.Reason, 80);
                 info.LastSeenUtc = DateTime.UtcNow;
+
+                // Only a SendReport call was observed, not a completed dispatch.
+                try
+                {
+                    OnAntiCheatSignal?.Invoke(report.Id, report.Name, report.Reason);
+                }
+                catch (Exception error)
+                {
+                    _log("Local anti-cheat observation failed: " + error.Message);
+                }
             }
         }
 
