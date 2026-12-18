@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.XR;
+using GorillaLocomotion;
 
 namespace FuckAllCheatersMenu
 {
@@ -220,12 +221,27 @@ namespace FuckAllCheatersMenu
                 panel.SetParent(wrist, false);
             }
 
+            // Preserve physical size relative to the gorilla, including
+            // in-game shrinking/growth. The hand may already inherit some
+            // or all of the avatar's scale: avoid multiplying it twice.
+            float playerScale = GetPlayerScale();
+            float parentScale = Mathf.Abs(wrist.lossyScale.x);
+            if (parentScale < 0.0001f || float.IsNaN(parentScale) ||
+                float.IsInfinity(parentScale))
+            {
+                parentScale = 1f;
+            }
+
+            float localScale = playerScale / parentScale;
             Vector3 mount = MountPosition;
-            panel.localPosition = new Vector3(rightHandMenu ? -mount.x : mount.x, mount.y, mount.z);
+            panel.localPosition = new Vector3(
+                (rightHandMenu ? -mount.x : mount.x) * localScale,
+                mount.y * localScale,
+                mount.z * localScale);
             panel.localRotation = Quaternion.LookRotation(
                 rightHandMenu ? Vector3.right : Vector3.left, Vector3.forward)
                 * Quaternion.Euler(MountRotation);
-            panel.localScale = Vector3.one;
+            panel.localScale = Vector3.one * localScale;
 
             if (_shader == null)
             {
@@ -257,7 +273,7 @@ namespace FuckAllCheatersMenu
             }
 
             int touch = -1;
-            bool hasPointer = TryGetIndexTip(tagger, rightHandMenu, out Vector3 tip);
+            bool hasPointer = TryGetIndexTip(tagger, rightHandMenu, playerScale, out Vector3 tip);
             _pointer.gameObject.SetActive(hasPointer && _settings.ShowPointer);
 
             if (hasPointer)
@@ -267,7 +283,7 @@ namespace FuckAllCheatersMenu
 
                 for (int i = 0; i < _buttons.Length; i++)
                 {
-                    if (_buttons[i].Entry != null && _buttons[i].Touches(tip, PointerRadius, out float distance) && distance < nearest)
+                    if (_buttons[i].Entry != null && _buttons[i].Touches(tip, PointerRadius * playerScale, out float distance) && distance < nearest)
                     {
                         touch = i;
                         nearest = distance;
@@ -340,7 +356,24 @@ namespace FuckAllCheatersMenu
             }
         }
 
-        private static bool TryGetIndexTip(GorillaTagger tagger, bool menuOnRight, out Vector3 tip)
+        private static float GetPlayerScale()
+        {
+            // GTPlayer.scale includes both the current game scale multiplier
+            // and native size-changer scale, unlike a config/visual-only size.
+            GTPlayer? player = GTPlayer.Instance;
+            float scale = player != null ? player.scale : 1f;
+            if (float.IsNaN(scale) || float.IsInfinity(scale) || scale <= 0f)
+            {
+                return 1f;
+            }
+
+            // Guard against broken transforms without overruling ordinary
+            // in-game shrinking or growing.
+            return Mathf.Clamp(scale, 0.02f, 5f);
+        }
+
+        private static bool TryGetIndexTip(GorillaTagger tagger, bool menuOnRight,
+            float playerScale, out Vector3 tip)
         {
             tip = Vector3.zero;
             var rig = tagger.offlineVRRig;
@@ -371,7 +404,7 @@ namespace FuckAllCheatersMenu
             tip = distal.position;
             if (direction.sqrMagnitude > 0.000001f)
             {
-                tip += direction.normalized * FingertipOffset;
+                tip += direction.normalized * (FingertipOffset * playerScale);
             }
             return true;
         }
