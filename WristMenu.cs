@@ -143,7 +143,8 @@ namespace FuckAllCheatersMenu
 
             BuildHome();
 
-            _buttons = new PhysicalButton[PageSize + 3];
+            // The final button belongs to the side page, not menu pagination.
+            _buttons = new PhysicalButton[PageSize + 4];
 
             for (int i = 0; i < PageSize; i++)
             {
@@ -153,6 +154,8 @@ namespace FuckAllCheatersMenu
             _buttons[PageSize] = CreateButton(-91f, -171f, 73f, 27f, font);
             _buttons[PageSize + 1] = CreateButton(91f, -171f, 73f, 27f, font);
             _buttons[PageSize + 2] = CreateButton(0f, -171f, 91f, 27f, font);
+            _buttons[PageSize + 3] = CreateButton(427f, 190f, 28f, 28f, font);
+            _buttons[PageSize + 3].Bind(null);
             RefreshPage();
 
             var pointer = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -541,12 +544,14 @@ namespace FuckAllCheatersMenu
             _sideText.text = info;
             _sidePanel.SetActive(true);
             _sideText.gameObject.SetActive(true);
+            _buttons[PageSize + 3].Bind(new MenuEntry("X", HideSidePanel));
         }
 
         public void HideSidePanel()
         {
             _sidePanel.SetActive(false);
             _sideText.gameObject.SetActive(false);
+            _buttons[PageSize + 3].Bind(null);
         }
 
         public void OpenRecentRooms()
@@ -870,6 +875,7 @@ namespace FuckAllCheatersMenu
             Paint(_rimRenderer, CurrentRim);
             Paint(_bodyRenderer, BodyColor);
             Paint(_headerRenderer, CurrentAccent);
+            Paint(_sideRenderer, BodyColor);
             Paint(_pointer.GetComponent<Renderer>(), LabelColor);
 
             for (int i = 0; i < _buttons.Length; i++)
