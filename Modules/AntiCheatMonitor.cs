@@ -18,7 +18,7 @@ namespace FuckAllCheatersMenu
         private MethodInfo? _target;
         private object? _room;
         private ModuleManager? _manager;
-        public Action<string, string, string>? OnAntiCheatSignal { get; set; }
+        public Action<string, string, string, int>? OnAntiCheatSignal { get; set; }
         public bool ShowReports { get; private set; } = true;
         public bool Available => _target != null;
 
@@ -113,20 +113,22 @@ namespace FuckAllCheatersMenu
 
                 DateTime now = DateTime.UtcNow;
                 string cleanReason = Clean(report.Reason, 80);
-                bool evidenceDue = now - info.LastEvidenceUtc >= TimeSpan.FromSeconds(15);
                 info.Count++;
                 info.LatestReason = cleanReason;
                 info.LastSeenUtc = now;
 
-                // MonkeAgent may invoke SendReport repeatedly. Preserve the
-                // inspector's call count but only emit one evidence signal per
-                // subject per 15 seconds, regardless of changing reason text.
-                if (evidenceDue)
+                // The FIRST observed report is a baseline, not a rising
+                // count. Ignore unchanged/stale values; only a later increase
+                // may create a review case. Never generate alerts from polling.
+                bool increased = info.Count > 1 && info.Count > info.LastEvidenceCount;
+                bool evidenceDue = now - info.LastEvidenceUtc >= TimeSpan.FromSeconds(15);
+                if (increased && evidenceDue)
                 {
+                    info.LastEvidenceCount = info.Count;
                     info.LastEvidenceUtc = now;
                     try
                     {
-                        OnAntiCheatSignal?.Invoke(report.Id, report.Name, cleanReason);
+                        OnAntiCheatSignal?.Invoke(report.Id, report.Name, cleanReason, info.Count);
                     }
                     catch (Exception error)
                     {
@@ -192,6 +194,7 @@ namespace FuckAllCheatersMenu
             public string LatestReason = "";
             public DateTime LastSeenUtc;
             public DateTime LastEvidenceUtc;
+            public int LastEvidenceCount;
         }
     }
 }

@@ -109,16 +109,19 @@ namespace FuckAllCheatersMenu
             }));
         }
 
-        public void AntiCheatSignal(string userId, string player, string reason)
+        public void AntiCheatSignal(string userId, string player, string reason, int count)
         {
-            if (_pending.Count >= 256 || string.IsNullOrEmpty(userId))
+            if (_pending.Count >= 256 || string.IsNullOrEmpty(userId) || count <= 1)
             {
                 return;
             }
 
-            // This is a SendReport invocation, NOT a confirmed backend submission.
+            // Only a higher *local observed-call count* generates a review
+            // candidate. This is not evidence of backend acceptance.
+            string detail = "Observed SendReport calls increased to " +
+                count.ToString(CultureInfo.InvariantCulture) + ": " + Safe(reason, 90);
             _pending.Enqueue(new Observation("ANTICHEAT_SIGNAL", userId, player,
-                reason, 30f, null, _roomCodeSnapshot));
+                detail, 30f, null, _roomCodeSnapshot));
         }
 
         public void NetworkGuard(string reason, string? userId)
