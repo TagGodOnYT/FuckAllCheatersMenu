@@ -269,6 +269,12 @@ namespace FuckAllCheatersMenu
             var room = PhotonNetwork.CurrentRoom;
             if (room == null)
             {
+                if (_currentRoom != null)
+                {
+                    // Persist the most recent population from the room we
+                    // actually left; not a fabricated "live" count.
+                    Persist();
+                }
                 _currentRoom = null;
                 return;
             }

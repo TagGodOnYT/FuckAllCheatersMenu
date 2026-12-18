@@ -34,3 +34,5 @@ For a single feature commit `<sha>`, run `git revert <sha>` (on a clean working 
 Checkpoint v0.8.11: Recent-room **history and last-known counts**, using only rooms the player joined. Quick join and authoritative existence handling are separate following checkpoints; old population snapshots are never shown as live.
 
 Checkpoint v0.8.12: opt-in strict quick join via the normal game flow, with a scoped no-create fallback guard. Missing rooms are removed only after matching NotFound replies from all configured regions; uncertain failures keep the history entry.
+
+Checkpoint v0.8.13: integrity fixes: snapshots of room code are captured when a safety observation is enqueued (even if processed after switching rooms); legacy five-column TSV logs migrate to six-column headers on the background writer; last-observed room population persists when leaving a room.

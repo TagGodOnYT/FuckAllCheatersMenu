@@ -148,6 +148,13 @@ namespace FuckAllCheatersMenu
         private static void AppendRotating(string path, string text, string? header)
         {
             bool exists = File.Exists(path);
+            if (exists && header != null)
+            {
+                // v0.8.6 added RoomCode to TSV output. Old five-column
+                // files need a one-time background migration; never write
+                // six-column records under a five-column header.
+                MigrateLegacyEvidenceHeader(path);
+            }
             if (exists && new FileInfo(path).Length >= RotateAtBytes)
             {
                 File.Copy(path, path + ".previous", true);
@@ -161,6 +168,32 @@ namespace FuckAllCheatersMenu
             }
 
             File.AppendAllText(path, text, Encoding.UTF8);
+        }
+
+        private static void MigrateLegacyEvidenceHeader(string path)
+        {
+            const string oldHeader = "UTC\tKind\tUserID\tPlayer\tReason";
+            string[] lines = File.ReadAllLines(path, Encoding.UTF8);
+            if (lines.Length == 0 || lines[0].TrimStart('\uFEFF') != oldHeader)
+            {
+                return;
+            }
+
+            var updated = new StringBuilder();
+            updated.AppendLine(oldHeader + "\tRoomCode");
+            for (int i = 1; i < lines.Length; i++)
+            {
+                updated.Append(lines[i]);
+                if (!string.IsNullOrEmpty(lines[i]))
+                {
+                    updated.Append('\t');
+                }
+                updated.Append('\n');
+            }
+
+            // Done only once on the writer thread, and only for an existing
+            // small rotated evidence log (4 MiB cap).
+            File.WriteAllText(path, updated.ToString(), Encoding.UTF8);
         }
 
         public void Dispose()

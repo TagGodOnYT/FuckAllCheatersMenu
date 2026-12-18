@@ -28,6 +28,7 @@ namespace FuckAllCheatersMenu
         private readonly IncidentReviewQueue _reviews;
         internal IncidentReviewQueue Reviews => _reviews;
         private object? _room;
+        private volatile string _roomCodeSnapshot = "";
         private float _nextMotionSample;
         private bool _visualAlerts = true;
         private bool _movementChecks = true;
@@ -40,11 +41,13 @@ namespace FuckAllCheatersMenu
             internal readonly string Reason;
             internal readonly float Cooldown;
             internal readonly float? PeakHeadSpeed;
+            internal readonly string RoomCode;
 
             internal Observation(string type, string userId, string player, string reason, float cooldown,
-                float? peakHeadSpeed = null)
+                float? peakHeadSpeed = null, string roomCode = "")
             {
                 PeakHeadSpeed = peakHeadSpeed;
+                RoomCode = roomCode;
                 Type = type;
                 UserId = userId;
                 Player = player;
@@ -114,7 +117,8 @@ namespace FuckAllCheatersMenu
             }
 
             // This is a SendReport invocation, NOT a confirmed backend submission.
-            _pending.Enqueue(new Observation("ANTICHEAT_SIGNAL", userId, player, reason, 30f));
+            _pending.Enqueue(new Observation("ANTICHEAT_SIGNAL", userId, player,
+                reason, 30f, null, _roomCodeSnapshot));
         }
 
         public void NetworkGuard(string reason, string? userId)
@@ -127,7 +131,7 @@ namespace FuckAllCheatersMenu
             }
 
             _pending.Enqueue(new Observation("NETWORK_GUARD",
-                userId ?? string.Empty, string.Empty, reason, 20f));
+                userId ?? string.Empty, string.Empty, reason, 20f, null, _roomCodeSnapshot));
         }
 
         private void FlagMovement(string id, string name, float speed)
@@ -139,12 +143,13 @@ namespace FuckAllCheatersMenu
 
             _pending.Enqueue(new Observation("MOVEMENT_ANOMALY", id, name,
                 "Sustained observed head speed " + speed.ToString("F1", CultureInfo.InvariantCulture) +
-                " m/s (3 consecutive 0.25s samples, not verified cheating)", 60f, speed));
+                " m/s (3 consecutive 0.25s samples, not verified cheating)", 60f, speed, _roomCodeSnapshot));
         }
 
         public void Tick(float deltaTime)
         {
             object? room = PhotonNetwork.CurrentRoom;
+            _roomCodeSnapshot = Safe(PhotonNetwork.CurrentRoom?.Name ?? "", 48);
             if (!ReferenceEquals(room, _room))
             {
                 _room = room;
@@ -174,7 +179,7 @@ namespace FuckAllCheatersMenu
                 float now = Time.unscaledTime;
                 // One incident per detector and player per cooldown. A varying
                 // reason must not defeat throttling and flood the logs.
-                string key = observation.Type + "|" + observation.UserId;
+                string key = observation.Type + "|" + observation.UserId + "|" + observation.RoomCode;
                 if (_lastEvent.TryGetValue(key, out float previous) &&
                     now - previous < observation.Cooldown)
                 {
@@ -185,13 +190,13 @@ namespace FuckAllCheatersMenu
                 // Review candidates are created regardless of file capture;
                 // only a person can confirm or dismiss them later.
                 if (_reviews.Offer(observation.Type, observation.UserId, observation.Player,
-                    observation.Reason, observation.PeakHeadSpeed, room == null ? "" : PhotonNetwork.CurrentRoom?.Name ?? ""))
+                    observation.Reason, observation.PeakHeadSpeed, observation.RoomCode))
                 {
                     _hud.Show("Review candidate queued",
                         Safe(observation.Player, 20) + " | Open FACM > Incident Review", false);
                 }
 
-                string roomCode = room == null ? "" : Safe(PhotonNetwork.CurrentRoom?.Name ?? "", 48);
+                string roomCode = observation.RoomCode;
                 // In the OFF state, skip ALL new metadata formatting and
                 // logging on the game thread. Detectors and VR alerts stay on.
                 if (_saveEvidence.Value)
