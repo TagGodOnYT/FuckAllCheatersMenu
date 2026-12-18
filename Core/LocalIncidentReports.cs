@@ -1,6 +1,5 @@
 using System;
 using System.Globalization;
-using System.IO;
 using System.Text;
 
 namespace FuckAllCheatersMenu
@@ -8,18 +7,14 @@ namespace FuckAllCheatersMenu
     // JSONL output, local only. Reports are observations, never cheat verdicts.
     internal sealed class LocalIncidentReports
     {
-        private const long MaxBytes = 4L * 1024 * 1024;
-        private readonly string _path;
-        private readonly Action<string> _log;
-        private bool _warned;
+        private readonly IncidentFileWriter _writer;
 
         public bool Enabled { get; set; } = true;
-        public int WrittenCount { get; private set; }
+        public int WrittenCount => _writer.WrittenJsonCount;
 
-        public LocalIncidentReports(string path, Action<string> log)
+        public LocalIncidentReports(IncidentFileWriter writer)
         {
-            _path = path;
-            _log = log;
+            _writer = writer;
         }
 
         public void Save(string type, string userId, string player, string reason, float? speed)
@@ -85,25 +80,7 @@ namespace FuckAllCheatersMenu
             Add(json, "sentToGameBackend", "false", true);
             json.Append("}}");
 
-            try
-            {
-                if (File.Exists(_path) && new FileInfo(_path).Length > MaxBytes)
-                {
-                    File.Copy(_path, _path + ".previous", true);
-                    File.Delete(_path);
-                }
-
-                File.AppendAllText(_path, json.ToString() + "\n", Encoding.UTF8);
-                WrittenCount++;
-            }
-            catch (Exception error)
-            {
-                if (!_warned)
-                {
-                    _warned = true;
-                    _log("FACM local JSON report write failed: " + error.Message);
-                }
-            }
+            _writer.EnqueueJson(json.ToString() + "\n");
         }
 
         private static bool IsVoiceReason(string reason)

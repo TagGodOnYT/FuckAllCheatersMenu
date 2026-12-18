@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace FuckAllCheatersMenu
 {
-    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.8.1")]
+    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.8.2")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private WristMenu? _menu;
@@ -49,7 +49,7 @@ namespace FuckAllCheatersMenu
             CreateMenu();
             _watchdog = new HangWatchdog(Path.Combine(Paths.BepInExRootPath, "FACM-Hang.log"),
                 message => Logger.LogInfo(message));
-            Logger.LogInfo("FACM 0.8.1 local JSON incident reports enabled: BepInEx/FACM-Reports.jsonl.");
+            Logger.LogInfo("FACM 0.8.2 buffered local evidence reports enabled: BepInEx/FACM-Reports.jsonl.");
         }
 
         private void LateUpdate()

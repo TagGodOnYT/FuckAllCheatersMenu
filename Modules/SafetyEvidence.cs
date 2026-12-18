@@ -2,7 +2,6 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using Photon.Pun;
 using UnityEngine;
 
@@ -22,12 +21,11 @@ namespace FuckAllCheatersMenu
         private readonly List<string> _expired = new();
         private readonly VrSafetyNotifications _hud;
         private readonly Action<string> _log;
-        private readonly string _path;
+        private readonly IncidentFileWriter _writer;
         private readonly LocalIncidentReports _reports;
         private object? _room;
         private float _nextMotionSample;
-        private bool _writeWarningShown;
-        private bool _visualAlerts = true;
+                private bool _visualAlerts = true;
         private bool _movementChecks = true;
 
         private readonly struct Observation
@@ -64,8 +62,8 @@ namespace FuckAllCheatersMenu
         {
             _hud = hud;
             _log = log;
-            _path = path;
-            _reports = new LocalIncidentReports(reportPath, log);
+            _writer = new IncidentFileWriter(path, reportPath);
+            _reports = new LocalIncidentReports(_writer);
         }
 
         public void Register(ModuleManager manager)
@@ -159,10 +157,12 @@ namespace FuckAllCheatersMenu
             }
 
             int processed = 0;
-            while (processed++ < 48 && _pending.TryDequeue(out var observation))
+            while (processed++ < 24 && _pending.TryDequeue(out var observation))
             {
                 float now = Time.unscaledTime;
-                string key = observation.Type + "|" + observation.UserId + "|" + observation.Reason;
+                // One incident per detector and player per cooldown. A varying
+                // reason must not defeat throttling and flood the logs.
+                string key = observation.Type + "|" + observation.UserId;
                 if (_lastEvent.TryGetValue(key, out float previous) &&
                     now - previous < observation.Cooldown)
                 {
@@ -194,6 +194,12 @@ namespace FuckAllCheatersMenu
                             attribution + " | " + observation.Reason, true);
                     }
                 }
+            }
+
+            string? writeError = _writer.TakeError();
+            if (writeError != null)
+            {
+                _log("FACM evidence writer warning: " + writeError);
             }
 
             try
@@ -324,37 +330,14 @@ namespace FuckAllCheatersMenu
 
         private void Persist(Observation observation)
         {
-            try
-            {
-                // TSV is deliberately human-readable, easy to import, and has
-                // no executable contents. Strip all newlines/control characters.
-                if (File.Exists(_path) && new FileInfo(_path).Length > 4 * 1024 * 1024)
-                {
-                    // Unity's Mono runtime is not guaranteed to implement
-                    // File.Move(source, destination, overwrite).
-                    File.Copy(_path, _path + ".previous", true);
-                    File.Delete(_path);
-                }
-
-                if (!File.Exists(_path))
-                {
-                    File.AppendAllText(_path, "UTC\tKind\tUserID\tPlayer\tReason\n");
-                }
-
-                File.AppendAllText(_path, DateTime.UtcNow.ToString("O") + "\t" +
-                    Safe(observation.Type, 32) + "\t" +
-                    Safe(observation.UserId, 96) + "\t" +
-                    Safe(observation.Player, 40) + "\t" +
-                    Safe(observation.Reason, 180) + "\n");
-            }
-            catch (Exception exception)
-            {
-                if (!_writeWarningShown)
-                {
-                    _writeWarningShown = true;
-                    _log("Safety evidence file could not be written: " + exception.Message);
-                }
-            }
+            // Only format/enqueue on the Unity thread. All disk operations,
+            // including log rotation, run on the bounded writer thread.
+            string line = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture) + "\t" +
+                Safe(observation.Type, 32) + "\t" +
+                Safe(observation.UserId, 96) + "\t" +
+                Safe(observation.Player, 40) + "\t" +
+                Safe(observation.Reason, 180) + "\n";
+            _writer.EnqueueTsv(line);
         }
 
         private static string Safe(string text, int limit)
@@ -381,6 +364,7 @@ namespace FuckAllCheatersMenu
 
         public void Dispose()
         {
+            _writer.Dispose();
             _hud.Dispose();
             _motion.Clear();
             _lastEvent.Clear();

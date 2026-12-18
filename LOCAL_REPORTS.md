@@ -1,6 +1,6 @@
 # FACM local metadata reports (v0.8.1)
 
-Structured incidents are written to Gorilla Tag/BepInEx/FACM-Reports.jsonl.
+Structured incidents are queued in memory and written by a bounded background worker, not Unity's update thread. A per-subject cooldown reduces duplicate anti-cheat observations. Structured incidents are written to Gorilla Tag/BepInEx/FACM-Reports.jsonl.
 Each line is an independent JSON object. When the file grows beyond 4 MiB,
 the previous file is copied to FACM-Reports.jsonl.previous.
 
@@ -28,3 +28,5 @@ The system never invents those measurements.
 
 Player IDs and names may be sensitive. Keep logs private and redact before
 sharing. No test or synthetic incident records are generated.
+
+In v0.8.2, the safety TSV and JSONL files share one worker. A maximum of 512 queued lines is retained; extra entries are dropped under sustained overload to keep VR responsive. The menu count reflects JSON reports successfully written, not queued records. The 15-second per-subject anti-cheat signal throttle does not change the game's actual reports.

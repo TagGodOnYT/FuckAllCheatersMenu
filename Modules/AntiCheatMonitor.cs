@@ -108,18 +108,27 @@ namespace FuckAllCheatersMenu
                     _reports.Add(report.Id, info);
                 }
 
+                DateTime now = DateTime.UtcNow;
+                string cleanReason = Clean(report.Reason, 80);
+                bool evidenceDue = now - info.LastEvidenceUtc >= TimeSpan.FromSeconds(15);
                 info.Count++;
-                info.LatestReason = Clean(report.Reason, 80);
-                info.LastSeenUtc = DateTime.UtcNow;
+                info.LatestReason = cleanReason;
+                info.LastSeenUtc = now;
 
-                // Only a SendReport call was observed, not a completed dispatch.
-                try
+                // MonkeAgent may invoke SendReport repeatedly. Preserve the
+                // inspector's call count but only emit one evidence signal per
+                // subject per 15 seconds, regardless of changing reason text.
+                if (evidenceDue)
                 {
-                    OnAntiCheatSignal?.Invoke(report.Id, report.Name, report.Reason);
-                }
-                catch (Exception error)
-                {
-                    _log("Local anti-cheat observation failed: " + error.Message);
+                    info.LastEvidenceUtc = now;
+                    try
+                    {
+                        OnAntiCheatSignal?.Invoke(report.Id, report.Name, cleanReason);
+                    }
+                    catch (Exception error)
+                    {
+                        _log("Local anti-cheat observation failed: " + error.Message);
+                    }
                 }
             }
         }
@@ -179,6 +188,7 @@ namespace FuckAllCheatersMenu
             public int Count;
             public string LatestReason = "";
             public DateTime LastSeenUtc;
+            public DateTime LastEvidenceUtc;
         }
     }
 }
