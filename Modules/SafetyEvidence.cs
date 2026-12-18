@@ -25,9 +25,11 @@ namespace FuckAllCheatersMenu
         private readonly IncidentFileWriter _writer;
         private readonly LocalIncidentReports _reports;
         private readonly ConfigEntry<bool> _saveEvidence;
+        private readonly IncidentReviewQueue _reviews;
+        internal IncidentReviewQueue Reviews => _reviews;
         private object? _room;
         private float _nextMotionSample;
-                private bool _visualAlerts = true;
+        private bool _visualAlerts = true;
         private bool _movementChecks = true;
 
         private readonly struct Observation
@@ -67,6 +69,7 @@ namespace FuckAllCheatersMenu
             _log = log;
             _saveEvidence = saveEvidence;
             _writer = new IncidentFileWriter(path, reportPath);
+            _reviews = new IncidentReviewQueue(_writer);
             _reports = new LocalIncidentReports(_writer)
             {
                 Enabled = saveEvidence.Value
@@ -105,7 +108,7 @@ namespace FuckAllCheatersMenu
 
         public void AntiCheatSignal(string userId, string player, string reason)
         {
-            if (!_saveEvidence.Value || _pending.Count >= 256 || string.IsNullOrEmpty(userId))
+            if (_pending.Count >= 256 || string.IsNullOrEmpty(userId))
             {
                 return;
             }
@@ -179,13 +182,23 @@ namespace FuckAllCheatersMenu
                 }
 
                 _lastEvent[key] = now;
+                // Review candidates are created regardless of file capture;
+                // only a person can confirm or dismiss them later.
+                if (_reviews.Offer(observation.Type, observation.UserId, observation.Player,
+                    observation.Reason, observation.PeakHeadSpeed, room == null ? "" : PhotonNetwork.CurrentRoom?.Name ?? ""))
+                {
+                    _hud.Show("Review candidate queued",
+                        Safe(observation.Player, 20) + " | Open FACM > Incident Review", false);
+                }
+
+                string roomCode = room == null ? "" : Safe(PhotonNetwork.CurrentRoom?.Name ?? "", 48);
                 // In the OFF state, skip ALL new metadata formatting and
                 // logging on the game thread. Detectors and VR alerts stay on.
                 if (_saveEvidence.Value)
                 {
-                    Persist(observation);
+                    Persist(observation, roomCode);
                     _reports.Save(observation.Type, observation.UserId, observation.Player,
-                        observation.Reason, observation.PeakHeadSpeed);
+                        observation.Reason, observation.PeakHeadSpeed, roomCode);
                 }
 
                 if (_visualAlerts)
@@ -342,7 +355,7 @@ namespace FuckAllCheatersMenu
                 !float.IsNaN(position.z) && !float.IsInfinity(position.z);
         }
 
-        private void Persist(Observation observation)
+        private void Persist(Observation observation, string roomCode)
         {
             // Only format/enqueue on the Unity thread. All disk operations,
             // including log rotation, run on the bounded writer thread.
@@ -350,7 +363,7 @@ namespace FuckAllCheatersMenu
                 Safe(observation.Type, 32) + "\t" +
                 Safe(observation.UserId, 96) + "\t" +
                 Safe(observation.Player, 40) + "\t" +
-                Safe(observation.Reason, 180) + "\n";
+                Safe(observation.Reason, 180) + "\t" + Safe(roomCode, 48) + "\n";
             _writer.EnqueueTsv(line);
         }
 

@@ -13,7 +13,7 @@ namespace FuckAllCheatersMenu
     {
         private const int MaxQueued = 512;
         private const long RotateAtBytes = 4L * 1024 * 1024;
-        private const string TsvHeader = "UTC\tKind\tUserID\tPlayer\tReason\n";
+        private const string TsvHeader = "UTC\tKind\tUserID\tPlayer\tReason\tRoomCode\n";
 
         private readonly string _tsvPath;
         private readonly string _jsonPath;

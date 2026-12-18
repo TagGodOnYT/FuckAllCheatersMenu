@@ -17,7 +17,7 @@ namespace FuckAllCheatersMenu
             _writer = writer;
         }
 
-        public void Save(string type, string userId, string player, string reason, float? speed)
+        public void Save(string type, string userId, string player, string reason, float? speed, string roomCode)
         {
             if (!Enabled)
             {
@@ -48,6 +48,7 @@ namespace FuckAllCheatersMenu
             Add(json, "incidentId", Guid.NewGuid().ToString("N"));
             Add(json, "timestampUtc", DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture));
             Add(json, "kind", type);
+            Add(json, "roomCode", roomCode);
             Add(json, "category", category);
             Add(json, "incident", incident);
             Add(json, "detector", detector);
@@ -109,7 +110,7 @@ namespace FuckAllCheatersMenu
             First(builder, name, value, raw);
         }
 
-        private static void Quote(StringBuilder builder, string value)
+        internal static void Quote(StringBuilder builder, string value)
         {
             builder.Append('"');
             int limit = Math.Min(value.Length, 256);
