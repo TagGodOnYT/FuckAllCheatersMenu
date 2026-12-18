@@ -21,9 +21,11 @@ namespace FuckAllCheatersMenu
         private readonly Renderer _headerRenderer;
         private readonly Action<string> _log;
         private Shader? _shader;
-        // Fixed mount for consistent geometry across both wrist modes.
-        // X is still mirrored for the selected hand.
-        private static readonly Vector3 MountPosition = new Vector3(0.125f, 0.055f, -0.165f);
+        // Anchor the BOTTOM edge of the frame to the wrist, not the
+        // middle of the 45.9 cm tall panel. Values are hand-local meters.
+        private const float FrameHalfHeight = 0.459f * 0.5f;
+        private const float WristSurfaceClearance = 0.026f;
+        private const float WristAnchorBehindHand = 0.045f;
         private static readonly Vector3 MountRotation = Vector3.zero;
         private const int PageSize = 8;
         private readonly Text _status;
@@ -233,14 +235,21 @@ namespace FuckAllCheatersMenu
             }
 
             float localScale = playerScale / parentScale;
-            Vector3 mount = MountPosition;
-            panel.localPosition = new Vector3(
-                (rightHandMenu ? -mount.x : mount.x) * localScale,
-                mount.y * localScale,
-                mount.z * localScale);
-            panel.localRotation = Quaternion.LookRotation(
+            Quaternion rotation = Quaternion.LookRotation(
                 rightHandMenu ? Vector3.right : Vector3.left, Vector3.forward)
                 * Quaternion.Euler(MountRotation);
+
+            // The bottom frame edge is -FrameHalfHeight along panel-local Y.
+            // Translate the center so THAT edge is beside the wrist/forearm.
+            // This prevents moving the menu center down when the mount
+            // should follow the bottom edge.
+            Vector3 wristBottom = new Vector3(
+                rightHandMenu ? -WristSurfaceClearance : WristSurfaceClearance,
+                0f,
+                -WristAnchorBehindHand);
+            Vector3 centerFromBottom = rotation * (Vector3.up * FrameHalfHeight);
+            panel.localPosition = (wristBottom + centerFromBottom) * localScale;
+            panel.localRotation = rotation;
             panel.localScale = Vector3.one * localScale;
 
             if (_shader == null)
