@@ -62,3 +62,14 @@ or use a branch at the pre-feature checkpoint.
    across regions. Never test arbitrary strangers' rooms without permission.
 5. Check profiler frame timing and BepInEx log for errors. A static review is
    **not** a substitute for an actual game test.
+
+## v0.8.17 through v0.8.20: UX and report-quality checkpoints
+
+| Feature | Commit | Pre-feature rollback point |
+|---|---|---|
+| Index-finger gun aiming for both Profile and Report (v0.8.17) | `72f344eb7b486903d972ca2f43b4f9960d728d91` | `d449413547388184b6d279395a9045eba32f7ef5` |
+| Anti-cheat review only after local observed-report count rises above first baseline (v0.8.18) | `fa202228e06a618cf7039ed5524b2a08103a3457` | `72f344eb7b486903d972ca2f43b4f9960d728d91` |
+| Human-readable `FACM-Reports.txt` alongside JSONL and TSV (v0.8.19) | `dd8bb5bdf634b6033dd93517a27afa9dcca439c5` | `fa202228e06a618cf7039ed5524b2a08103a3457` |
+| Touchable close **X** on wrist side panel (v0.8.20) | `84552a3a5f578af9c0bc50bf2dbba57ba0fee0e7` | `dd8bb5bdf634b6033dd93517a27afa9dcca439c5` |
+
+All checkpoints above are **source commits**, not runtime-tested releases. They should be compiled against the actual installed Gorilla Tag assemblies and verified in VR before claiming compatibility. The input gun points from finger bones and does **not** use controller-forward angles anymore; finger tracking availability should be checked for both Oculus and SteamVR. The observed AC count refers to local `MonkeAgent.SendReport` calls, not a server-exposed anti-cheat score.
