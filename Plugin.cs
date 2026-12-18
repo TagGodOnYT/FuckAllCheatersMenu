@@ -1,10 +1,11 @@
 using System.IO;
 using BepInEx;
+using BepInEx.Configuration;
 using UnityEngine;
 
 namespace FuckAllCheatersMenu
 {
-    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.8.3")]
+    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.8.4")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private WristMenu? _menu;
@@ -23,9 +24,15 @@ namespace FuckAllCheatersMenu
         private void Awake()
         {
             _alerts = new VrSafetyNotifications();
+
+            // TEMPORARY A/B isolation for v0.8.1+ stutters. Disabling
+            // file capture preserves all anti-crash guards and alerts.
+            ConfigEntry<bool> saveEvidence = Config.Bind("Evidence", "SaveLocalEvidence", false,
+                "Save local TSV and JSONL incident files. Disabled by default for performance isolation; toggle in VR menu.");
             _safety = new SafetyEvidence(_alerts, message => Logger.LogInfo(message),
                 Path.Combine(Paths.BepInExRootPath, "FACM-Evidence.tsv"),
-                Path.Combine(Paths.BepInExRootPath, "FACM-Reports.jsonl"));
+                Path.Combine(Paths.BepInExRootPath, "FACM-Reports.jsonl"),
+                saveEvidence);
             _antiCrash = new AntiCrash(message => Logger.LogInfo(message));
             _antiCrash.OnUnsafeNetworkEvent = (reason, sender) => _safety?.NetworkGuard(reason, sender);
             _mountOffset = new Vector3(
@@ -57,7 +64,8 @@ namespace FuckAllCheatersMenu
                 _watchdog = new HangWatchdog(Path.Combine(Paths.BepInExRootPath, "FACM-Hang.log"),
                     message => Logger.LogInfo(message));
             }
-            Logger.LogInfo("FACM 0.8.3 reduced main-thread diagnostics and nameplate occlusion checks.");
+            Logger.LogInfo("FACM 0.8.4 A/B diagnostic build: local incident file capture is " +
+                (saveEvidence.Value ? "ON" : "OFF") + "; protection remains on.");
         }
 
         private void LateUpdate()

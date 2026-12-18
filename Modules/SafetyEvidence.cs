@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
+using BepInEx.Configuration;
 using Photon.Pun;
 using UnityEngine;
 
@@ -23,6 +24,7 @@ namespace FuckAllCheatersMenu
         private readonly Action<string> _log;
         private readonly IncidentFileWriter _writer;
         private readonly LocalIncidentReports _reports;
+        private readonly ConfigEntry<bool> _saveEvidence;
         private object? _room;
         private float _nextMotionSample;
                 private bool _visualAlerts = true;
@@ -58,12 +60,17 @@ namespace FuckAllCheatersMenu
             internal float LastAlert;
         }
 
-        public SafetyEvidence(VrSafetyNotifications hud, Action<string> log, string path, string reportPath)
+        public SafetyEvidence(VrSafetyNotifications hud, Action<string> log, string path,
+            string reportPath, ConfigEntry<bool> saveEvidence)
         {
             _hud = hud;
             _log = log;
+            _saveEvidence = saveEvidence;
             _writer = new IncidentFileWriter(path, reportPath);
-            _reports = new LocalIncidentReports(_writer);
+            _reports = new LocalIncidentReports(_writer)
+            {
+                Enabled = saveEvidence.Value
+            };
         }
 
         public void Register(ModuleManager manager)
@@ -81,22 +88,24 @@ namespace FuckAllCheatersMenu
                 manager.Status = _movementChecks ? "Passive movement checks enabled" : "Movement checks disabled";
             }, () => _movementChecks));
 
-            manager.Register("Safety", new MenuEntry("Save JSON Reports", () =>
+            manager.Register("Safety", new MenuEntry("Save Local Evidence", () =>
             {
-                _reports.Enabled = !_reports.Enabled;
-                manager.Status = _reports.Enabled ? "Local JSON reports enabled" : "Local JSON reports disabled";
-            }, () => _reports.Enabled));
+                _saveEvidence.Value = !_saveEvidence.Value;
+                _reports.Enabled = _saveEvidence.Value;
+                manager.Status = _saveEvidence.Value
+                    ? "Local TSV + JSON reports ON" : "Local incident file logging OFF";
+            }, () => _saveEvidence.Value));
 
             manager.Register("Safety", new MenuEntry("Report File Status", () =>
             {
-                manager.Status = "JSON reports: " + _reports.WrittenCount +
-                    " this session | BepInEx/FACM-Reports.jsonl";
+                manager.Status = (_saveEvidence.Value ? "Logging ON | " : "Logging OFF | ") +
+                    _reports.WrittenCount + " JSON reports written";
             }));
         }
 
         public void AntiCheatSignal(string userId, string player, string reason)
         {
-            if (_pending.Count >= 256 || string.IsNullOrEmpty(userId))
+            if (!_saveEvidence.Value || _pending.Count >= 256 || string.IsNullOrEmpty(userId))
             {
                 return;
             }
@@ -170,9 +179,14 @@ namespace FuckAllCheatersMenu
                 }
 
                 _lastEvent[key] = now;
-                Persist(observation);
-                _reports.Save(observation.Type, observation.UserId, observation.Player,
-                    observation.Reason, observation.PeakHeadSpeed);
+                // In the OFF state, skip ALL new metadata formatting and
+                // logging on the game thread. Detectors and VR alerts stay on.
+                if (_saveEvidence.Value)
+                {
+                    Persist(observation);
+                    _reports.Save(observation.Type, observation.UserId, observation.Player,
+                        observation.Reason, observation.PeakHeadSpeed);
+                }
 
                 if (_visualAlerts)
                 {

@@ -91,7 +91,13 @@ namespace FuckAllCheatersMenu
         {
             while (Volatile.Read(ref _stopping) == 0 || Volatile.Read(ref _queued) > 0)
             {
-                _signal.WaitOne(200);
+                // Sleep until a real incident is queued or shutdown occurs.
+                // The previous 200 ms polling loop created fresh StringBuilders
+                // even when no evidence was being written.
+                if (Volatile.Read(ref _queued) == 0 && Volatile.Read(ref _stopping) == 0)
+                {
+                    _signal.WaitOne();
+                }
 
                 var tsv = new StringBuilder();
                 var json = new StringBuilder();
