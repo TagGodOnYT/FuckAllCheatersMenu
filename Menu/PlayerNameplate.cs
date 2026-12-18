@@ -34,6 +34,7 @@ namespace FuckAllCheatersMenu
         private bool _positioned;
         private bool _showStats;
         private bool _showReport;
+        private bool _localReported;
         private bool _layoutReady;
 
         public PlayerNameplate(Font font, Artwork art)
@@ -88,7 +89,7 @@ namespace FuckAllCheatersMenu
         }
 
         public void Update(Vector3 position, Camera camera, string nickname,
-            AntiCheatMonitor.ReportInfo? report, bool refreshReport, bool showStats, PlayerStatsReadonly stats, float deltaTime, bool visible)
+            AntiCheatMonitor.ReportInfo? report, bool refreshReport, bool showStats, PlayerStatsReadonly stats, float deltaTime, bool visible, bool locallyReported)
         {
             _canvas.worldCamera = camera;
             Vector3 forward = position - camera.transform.position;
@@ -109,7 +110,13 @@ namespace FuckAllCheatersMenu
 
             SetText(_name, nickname);
 
-            bool hasReport = refreshReport ? report != null : _showReport;
+            bool hasReport = locallyReported || (refreshReport ? report != null : _showReport);
+            if (_localReported != locallyReported)
+            {
+                _localReported = locallyReported;
+                _report.GetComponent<Image>().color = locallyReported
+                    ? new Color32(174, 132, 23, 255) : new Color32(148, 32, 49, 255);
+            }
             if (!_layoutReady || _showStats != showStats || _showReport != hasReport)
             {
                 ApplyLayout(showStats, hasReport);
@@ -127,10 +134,17 @@ namespace FuckAllCheatersMenu
                 SetMetric(_hz, "N/A", Muted);
             }
 
-            if (refreshReport && report != null)
+            if (locallyReported)
+            {
+                SetText(_reportTitle, "YOU REPORTED THIS USER");
+                SetText(_reportReason, "Local marker only | Not sent to game");
+                _reportTitle.color = new Color32(255, 235, 122, 255);
+            }
+            else if (refreshReport && report != null)
             {
                 SetText(_reportTitle, "AC REPORT OBSERVED  ×" + report.Count + "  ·  UNVERIFIED");
                 SetText(_reportReason, report.LatestReason);
+                _reportTitle.color = new Color32(245, 171, 181, 255);
             }
 
             if (_root.activeSelf != visible)

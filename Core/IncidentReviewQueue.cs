@@ -42,6 +42,7 @@ namespace FuckAllCheatersMenu
         internal IReadOnlyList<Case> Pending => _pending;
         internal Case? Latest { get; private set; }
         internal int Revision { get; private set; }
+        internal Action<string>? OnUserReported { get; set; }
 
         internal IncidentReviewQueue(IncidentFileWriter writer)
         {
@@ -85,7 +86,7 @@ namespace FuckAllCheatersMenu
             return _pending.Contains(item);
         }
 
-        internal bool Complete(Case item, bool confirmed, string note)
+        internal bool Complete(Case item, bool confirmed, string note, bool reportLocally = false)
         {
             if (!_pending.Remove(item))
             {
@@ -108,7 +109,8 @@ namespace FuckAllCheatersMenu
             Append(json, "playerName", item.Player);
             Append(json, "roomCode", item.RoomCode);
             Append(json, "reason", item.Reason);
-            Append(json, "decision", confirmed ? "confirmed_by_user" : "dismissed_by_user");
+            Append(json, "decision", reportLocally ? "reported_locally" :
+                confirmed ? "confirmed_by_user" : "dismissed_by_user");
             Append(json, "note", Clean(note, 160));
             if (item.PeakSpeed.HasValue && !float.IsNaN(item.PeakSpeed.Value) &&
                 !float.IsInfinity(item.PeakSpeed.Value))
@@ -118,6 +120,10 @@ namespace FuckAllCheatersMenu
             }
             json.Append(",\"officialGameReportSent\":false}");
             _writer.EnqueueJson(json.ToString() + "\n");
+            if (reportLocally)
+            {
+                OnUserReported?.Invoke(item.UserId);
+            }
             return true;
         }
 

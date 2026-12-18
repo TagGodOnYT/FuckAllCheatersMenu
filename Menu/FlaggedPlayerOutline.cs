@@ -60,7 +60,7 @@ namespace FuckAllCheatersMenu
             _rim = CreateMeshCopy("Red Outline", materials.Rim).transform;
         }
 
-        public static Materials? CreateMaterials()
+        public static Materials? CreateMaterials(bool yellow = false)
         {
             // UI/Default has configurable stencil and ColorMask in the player build.
             // No Unity Editor or external compiled shader bundle required.
@@ -98,9 +98,11 @@ namespace FuckAllCheatersMenu
             {
                 mask = MakeMaterial(shader, "FACM silhouette stencil", Color.white, 4890,
                     CompareFunction.Always, StencilOp.Replace, 0);
-                glow = MakeMaterial(shader, "FACM soft red halo", new Color32(255, 24, 45, 74), 4891,
+                glow = MakeMaterial(shader, yellow ? "FACM soft yellow halo" : "FACM soft red halo",
+                    yellow ? new Color32(255, 209, 38, 80) : new Color32(255, 24, 45, 74), 4891,
                     CompareFunction.NotEqual, StencilOp.Keep, 15);
-                rim = MakeMaterial(shader, "FACM red mesh outline", new Color32(255, 34, 48, 245), 4892,
+                rim = MakeMaterial(shader, yellow ? "FACM yellow outline" : "FACM red mesh outline",
+                    yellow ? new Color32(255, 221, 41, 245) : new Color32(255, 34, 48, 245), 4892,
                     CompareFunction.NotEqual, StencilOp.Keep, 15);
                 return new Materials(mask, glow, rim);
             }

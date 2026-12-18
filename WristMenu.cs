@@ -579,6 +579,7 @@ namespace FuckAllCheatersMenu
             {
                 new MenuEntry("Type Review Note", OpenReviewKeyboard),
                 new MenuEntry("Confirm (manual)", () => OpenReviewDecision(true)),
+                new MenuEntry("Report Locally", () => OpenReviewDecision(true, true)),
                 new MenuEntry("Dismiss", () => OpenReviewDecision(false)),
                 new MenuEntry("View Case Details", () =>
                 {
@@ -644,7 +645,7 @@ namespace FuckAllCheatersMenu
             OpenSpecial("KEYBOARD", entries);
         }
 
-        private void OpenReviewDecision(bool confirmed)
+        private void OpenReviewDecision(bool confirmed, bool reportLocally = false)
         {
             if (_reviewCase == null || !_reviews.Contains(_reviewCase))
             {
@@ -655,12 +656,13 @@ namespace FuckAllCheatersMenu
             var item = _reviewCase;
             OpenSpecial("DECISION", new List<MenuEntry>
             {
-                new MenuEntry(confirmed ? "YES: Confirm" : "YES: Dismiss", () =>
+                new MenuEntry(reportLocally ? "YES: Local Report" : confirmed ? "YES: Confirm" : "YES: Dismiss", () =>
                 {
-                    if (_reviews.Complete(item, confirmed, _reviewNote))
+                    if (_reviews.Complete(item, confirmed, _reviewNote, reportLocally))
                     {
                         _modules.Status = "Saved local " +
-                            (confirmed ? "confirmation" : "dismissal") + " for " + item.Player;
+                            (reportLocally ? "report" : confirmed ? "confirmation" : "dismissal") +
+                            " for " + item.Player;
                     }
                     _reviewCase = null;
                     _reviewNote = "";

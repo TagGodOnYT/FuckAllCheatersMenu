@@ -26,3 +26,7 @@ Each feature gets its own Git commit on master, keeping a known-good rollback po
 
 For a single feature commit `<sha>`, run `git revert <sha>` (on a clean working tree). This preserves history and minimizes impact on earlier independent features. When later commits depend on that feature, revert the dependent commits **in reverse order**. Avoid `reset --hard` on shared history.
 
+
+## Added after initial plan
+
+7. Local user reports: manual-only `Report Locally` decision, persisted reported IDs, yellow ESP outlines and `YOU REPORTED THIS USER` nameplate tag. Distinct from automatic anti-cheat signals and not sent to the game.

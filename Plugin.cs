@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace FuckAllCheatersMenu
 {
-    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.8.9")]
+    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.8.10")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private WristMenu? _menu;
@@ -19,6 +19,7 @@ namespace FuckAllCheatersMenu
         private VrSafetyNotifications? _alerts;
         private PlayerNameplates? _nameplates;
         private PlayerTargeting? _playerTargeting;
+        private LocalUserReports? _localUserReports;
         private Vector3 _mountOffset;
         private Vector3 _mountEuler;
 
@@ -49,9 +50,12 @@ namespace FuckAllCheatersMenu
             _modules.AddModule(_diagnostics);
             _modules.AddModule(_settings);
             _modules.AddModule(_safety!);
+            _localUserReports = new LocalUserReports(Config);
+            _safety!.Reviews.OnUserReported = id => _localUserReports.Mark(id);
+            _modules.AddModule(_localUserReports);
             _reportMonitor = new AntiCheatMonitor(message => Logger.LogInfo(message));
             _reportMonitor.OnAntiCheatSignal = (id, name, reason) => _safety?.AntiCheatSignal(id, name, reason);
-            _nameplates = new PlayerNameplates(_reportMonitor);
+            _nameplates = new PlayerNameplates(_reportMonitor, _localUserReports);
             _modules.AddModule(_reportMonitor);
             _modules.AddModule(_nameplates);
             _playerTargeting = new PlayerTargeting(_settings);

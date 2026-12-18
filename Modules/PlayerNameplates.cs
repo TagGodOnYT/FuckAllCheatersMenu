@@ -8,8 +8,10 @@ namespace FuckAllCheatersMenu
     internal sealed class PlayerNameplates : ILocalModule, IDisposable
     {
         private readonly AntiCheatMonitor _monitor;
+        private readonly LocalUserReports _localReports;
         private readonly Dictionary<VRRig, PlayerNameplate> _plates = new();
         private readonly Dictionary<VRRig, FlaggedPlayerOutline?> _outlines = new();
+        private readonly Dictionary<VRRig, bool> _outlineYellow = new();
         private readonly Dictionary<VRRig, VisibilitySample> _visibility = new();
         private readonly HashSet<VRRig> _seen = new();
         private readonly List<VRRig> _remove = new();
@@ -17,6 +19,7 @@ namespace FuckAllCheatersMenu
         private Font? _font;
         private PlayerNameplate.Artwork? _artwork;
         private FlaggedPlayerOutline.Materials? _outlineMaterials;
+        private FlaggedPlayerOutline.Materials? _yellowOutlineMaterials;
         private bool _outlineShaderChecked;
         private const float MaxDistance = 60f;
         private const float VisibilityInterval = 0.1f;
@@ -30,10 +33,12 @@ namespace FuckAllCheatersMenu
         public bool Enabled { get; private set; } = true;
         public bool ShowStats { get; private set; } = true;
         public bool ShowOutlines { get; private set; } = true;
+        public bool ShowLocalReportEsp { get; private set; } = true;
 
-        public PlayerNameplates(AntiCheatMonitor monitor)
+        public PlayerNameplates(AntiCheatMonitor monitor, LocalUserReports localReports)
         {
             _monitor = monitor;
+            _localReports = localReports;
         }
 
         public void Register(ModuleManager manager)
@@ -48,10 +53,19 @@ namespace FuckAllCheatersMenu
                 _nextReportRefresh = 0f;
             }, () => Enabled));
             manager.Register("Player Inspector", new MenuEntry("Player Stats", () => ShowStats = !ShowStats, () => ShowStats));
+            manager.Register("Player Inspector", new MenuEntry("Local Yellow ESP", () =>
+            {
+                ShowLocalReportEsp = !ShowLocalReportEsp;
+                if (!ShowLocalReportEsp && !ShowOutlines)
+                {
+                    ClearOutlines();
+                }
+                _nextReportRefresh = 0f;
+            }, () => ShowLocalReportEsp));
             manager.Register("Player Inspector", new MenuEntry("AC Red Outline", () =>
             {
                 ShowOutlines = !ShowOutlines;
-                if (!ShowOutlines)
+                if (!ShowOutlines && !ShowLocalReportEsp)
                 {
                     ClearOutlines();
                 }
@@ -63,7 +77,7 @@ namespace FuckAllCheatersMenu
         {
             var camera = Camera.main;
 
-            if ((!Enabled && !ShowOutlines) || !PhotonNetwork.InRoom || camera == null || VRRigCache.Instance == null)
+            if ((!Enabled && !ShowOutlines && !ShowLocalReportEsp) || !PhotonNetwork.InRoom || camera == null || VRRigCache.Instance == null)
             {
                 if (_plates.Count > 0 || _outlines.Count > 0)
                 {
@@ -85,7 +99,7 @@ namespace FuckAllCheatersMenu
                 _nextReportRefresh = Time.unscaledTime + 1f;
             }
 
-            if (!ShowOutlines || !_monitor.ShowReports)
+            if ((!ShowOutlines || !_monitor.ShowReports) && !ShowLocalReportEsp)
             {
                 ClearOutlines();
             }
@@ -133,6 +147,7 @@ namespace FuckAllCheatersMenu
                 }
 
                 var report = refreshPlayerReport ? _monitor.GetReport(owner.UserId) : null;
+                bool locallyReported = _localReports.IsReported(owner.UserId);
                 if (plate != null)
                 {
                     string nickname = AntiCheatMonitor.Clean(owner.SanitizedNickName ?? owner.NickName ?? "Player", 32);
@@ -153,31 +168,46 @@ namespace FuckAllCheatersMenu
                             ((rig.GetInstanceID() & 7) * 0.007f);
                     }
 
-                    plate.Update(position, camera, nickname, report, refreshPlayerReport, ShowStats, container.PlayerStats, deltaTime, sample.Visible);
+                    plate.Update(position, camera, nickname, report, refreshPlayerReport, ShowStats,
+                        container.PlayerStats, deltaTime, sample.Visible, locallyReported);
                 }
 
-                if (ShowOutlines && _monitor.ShowReports)
+                bool yellow = locallyReported && ShowLocalReportEsp;
+                bool red = !yellow && ShowOutlines && _monitor.ShowReports &&
+                    (refreshPlayerReport ? report != null :
+                        _outlines.ContainsKey(rig) && !(_outlineYellow.TryGetValue(rig, out bool oldYellow) && oldYellow));
+                if (yellow || red)
                 {
-                    if (refreshPlayerReport)
+                    if (refreshPlayerReport || !_outlines.ContainsKey(rig) ||
+                        !_outlineYellow.TryGetValue(rig, out bool wasYellow) ||
+                        wasYellow != yellow)
                     {
-                        if (report != null)
+                        bool mustRecreate = !_outlines.ContainsKey(rig) ||
+                            !_outlineYellow.TryGetValue(rig, out bool previousYellow) ||
+                            previousYellow != yellow;
+                        if (mustRecreate)
                         {
-                            if (!_outlines.ContainsKey(rig))
+                            if (_outlines.TryGetValue(rig, out var previous))
                             {
-                                if (!_outlineShaderChecked)
-                                {
-                                    _outlineShaderChecked = true;
-                                    _outlineMaterials = FlaggedPlayerOutline.CreateMaterials();
-                                }
-
-                                _outlines.Add(rig, _outlineMaterials != null
-                                    ? FlaggedPlayerOutline.TryCreate(rig, _outlineMaterials) : null);
+                                previous?.Dispose();
                             }
-                        }
-                        else if (_outlines.TryGetValue(rig, out var oldOutline))
-                        {
-                            oldOutline?.Dispose();
+
                             _outlines.Remove(rig);
+                            FlaggedPlayerOutline.Materials? materials;
+                            if (yellow)
+                            {
+                                _yellowOutlineMaterials ??= FlaggedPlayerOutline.CreateMaterials(true);
+                                materials = _yellowOutlineMaterials;
+                            }
+                            else
+                            {
+                                _outlineMaterials ??= FlaggedPlayerOutline.CreateMaterials(false);
+                                materials = _outlineMaterials;
+                            }
+
+                            _outlines.Add(rig, materials != null
+                                ? FlaggedPlayerOutline.TryCreate(rig, materials) : null);
+                            _outlineYellow[rig] = yellow;
                         }
                     }
 
@@ -185,6 +215,12 @@ namespace FuckAllCheatersMenu
                     {
                         outline.Tick(camera);
                     }
+                }
+                else if (_outlines.TryGetValue(rig, out var oldOutline))
+                {
+                    oldOutline?.Dispose();
+                    _outlines.Remove(rig);
+                    _outlineYellow.Remove(rig);
                 }
             }
 
@@ -217,6 +253,7 @@ namespace FuckAllCheatersMenu
             foreach (VRRig rig in _remove)
             {
                 _outlines.Remove(rig);
+                _outlineYellow.Remove(rig);
             }
         }
 
@@ -277,6 +314,13 @@ namespace FuckAllCheatersMenu
             }
 
             _outlines.Clear();
+            _outlineYellow.Clear();
+
+            if (_yellowOutlineMaterials != null)
+            {
+                _yellowOutlineMaterials.Dispose();
+                _yellowOutlineMaterials = null;
+            }
 
             if (_outlineMaterials != null)
             {
