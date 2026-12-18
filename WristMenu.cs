@@ -29,9 +29,16 @@ namespace FuckAllCheatersMenu
         private readonly ModuleManager _modules;
         private readonly LocalDiagnostics _diagnostics;
         private readonly LocalMenuSettings _settings;
+        private readonly IncidentReviewQueue _reviews;
+        private MenuEntry[]? _specialEntries;
+        private string _specialName = "";
+        private IncidentReviewQueue.Case? _reviewCase;
+        private string _reviewNote = "";
+        private int _reviewSeenRevision = -1;
+        private static readonly string ReviewKeyboard = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
         private MenuCategory? _category;
         private MenuEntry[] _homeEntries = Array.Empty<MenuEntry>();
-        private IReadOnlyList<MenuEntry> Entries => _category?.Entries ?? _homeEntries;
+        private IReadOnlyList<MenuEntry> Entries => _specialEntries ?? (IReadOnlyList<MenuEntry>?)_category?.Entries ?? _homeEntries;
         private readonly List<Mesh> _meshes = new List<Mesh>();
         private int _page;
         private int PageCount => Math.Max(1, (Entries.Count + PageSize - 1) / PageSize);
@@ -68,13 +75,15 @@ namespace FuckAllCheatersMenu
 
         public bool IsAlive => _root != null;
 
-        public WristMenu(ModuleManager modules, LocalDiagnostics diagnostics, LocalMenuSettings settings, Vector3 mountOffset, Vector3 mountEuler, Action<string> log)
+        public WristMenu(ModuleManager modules, LocalDiagnostics diagnostics, LocalMenuSettings settings,
+            IncidentReviewQueue reviews, Vector3 mountOffset, Vector3 mountEuler, Action<string> log)
         {
             _log = log;
             _openInput = new MenuOpenInput(log, () => _settings.NativeSteamVRInput);
             _modules = modules;
             _diagnostics = diagnostics;
             _settings = settings;
+            _reviews = reviews;
             _mountOffset = mountOffset;
             _mountEuler = mountEuler;
 
@@ -153,6 +162,12 @@ namespace FuckAllCheatersMenu
             if (requestedOpen != _open)
             {
                 SetOpen(requestedOpen);
+                if (requestedOpen && _reviews.Latest != null &&
+                    _reviewSeenRevision != _reviews.Revision)
+                {
+                    _reviewSeenRevision = _reviews.Revision;
+                    OpenReviewCase(_reviews.Latest);
+                }
             }
             if (!_open)
             {
@@ -197,8 +212,12 @@ namespace FuckAllCheatersMenu
             _canvas.worldCamera = Camera.main;
             _root.SetActive(true);
 
-            string status = _diagnostics.ShowFps && _diagnostics.Fps > 0f
-                ? $"FPS: {_diagnostics.Fps:F0}" : _modules.Status;
+            string status = _specialName == "KEYBOARD" ?
+                "NOTE: " + Clip(_reviewNote, 27) :
+                _specialName == "REVIEW" && _reviewCase != null ?
+                    Clip(_reviewCase.Player + " | " + _reviewCase.Kind, 31) :
+                _diagnostics.ShowFps && _diagnostics.Fps > 0f
+                    ? $"FPS: {_diagnostics.Fps:F0}" : _modules.Status;
             if (_status.text != status)
             {
                 _status.text = status;
@@ -363,12 +382,15 @@ namespace FuckAllCheatersMenu
                 entries.Add(new MenuEntry(category.Name, () => OpenCategory(selected)));
             }
 
+            entries.Add(new MenuEntry("Incident Review", OpenReviewList));
             entries.Add(new MenuEntry("Close Menu", CloseMenu));
             _homeEntries = entries.ToArray();
         }
 
         private void OpenCategory(MenuCategory? category)
         {
+            _specialEntries = null;
+            _specialName = "";
             _category = category;
             _page = 0;
             ResetNavigationTouch();
@@ -385,7 +407,7 @@ namespace FuckAllCheatersMenu
         {
             var entries = Entries;
             _page = Mathf.Clamp(_page, 0, PageCount - 1);
-            _pageLabel.text = $"{(_category?.Name ?? "HOME").ToUpperInvariant()}    {_page + 1} / {PageCount}";
+            _pageLabel.text = $"{(_specialEntries != null ? _specialName : _category?.Name ?? "HOME").ToUpperInvariant()}    {_page + 1} / {PageCount}";
 
             for (int i = 0; i < PageSize; i++)
             {
@@ -395,7 +417,158 @@ namespace FuckAllCheatersMenu
 
             _buttons[PageSize].Bind(PageCount > 1 ? new MenuEntry("< PREV", () => ChangePage(-1)) : null);
             _buttons[PageSize + 1].Bind(PageCount > 1 ? new MenuEntry("NEXT >", () => ChangePage(1)) : null);
-            _buttons[PageSize + 2].Bind(_category != null ? new MenuEntry("HOME", () => OpenCategory(null)) : null);
+            _buttons[PageSize + 2].Bind(_specialEntries != null ?
+                new MenuEntry(_specialName == "KEYBOARD" ? "DONE" : _specialName == "REVIEW" ||
+                    _specialName == "DECISION" ? "BACK" : "HOME",
+                    () =>
+                    {
+                        if (_specialName == "KEYBOARD")
+                        {
+                            OpenReviewCase(_reviewCase);
+                        }
+                        else if (_specialName == "REVIEW" || _specialName == "DECISION")
+                        {
+                            OpenReviewList();
+                        }
+                        else
+                        {
+                            OpenCategory(null);
+                        }
+                    }) :
+                _category != null ? new MenuEntry("HOME", () => OpenCategory(null)) : null);
+        }
+
+        private static string Clip(string value, int length)
+        {
+            return value.Length <= length ? value : value.Substring(0, length - 1) + "...";
+        }
+
+        private void OpenSpecial(string title, List<MenuEntry> entries)
+        {
+            _specialName = title;
+            _specialEntries = entries.ToArray();
+            _category = null;
+            _page = 0;
+            ResetNavigationTouch();
+            RefreshPage();
+        }
+
+        public void OpenReviewList()
+        {
+            var entries = new List<MenuEntry>();
+            if (_reviews.Pending.Count == 0)
+            {
+                entries.Add(new MenuEntry("No pending reviews", () =>
+                    _modules.Status = "No pending reviews"));
+            }
+            else
+            {
+                foreach (IncidentReviewQueue.Case item in _reviews.Pending)
+                {
+                    var candidate = item;
+                    entries.Add(new MenuEntry("#" + candidate.Number + " " +
+                        Clip(candidate.Player, 14), () => OpenReviewCase(candidate)));
+                }
+            }
+
+            OpenSpecial("REVIEW QUEUE", entries);
+        }
+
+        public void OpenReviewCase(IncidentReviewQueue.Case? item)
+        {
+            if (item == null || !_reviews.Contains(item))
+            {
+                OpenReviewList();
+                return;
+            }
+
+            _reviewCase = item;
+            var entries = new List<MenuEntry>
+            {
+                new MenuEntry("Type Review Note", OpenReviewKeyboard),
+                new MenuEntry("Confirm (manual)", () => OpenReviewDecision(true)),
+                new MenuEntry("Dismiss", () => OpenReviewDecision(false)),
+                new MenuEntry("View Case Details", () =>
+                {
+                    _modules.Status = Clip(item.Kind + " " + item.Reason, 100);
+                }),
+                new MenuEntry("View Player ID", () =>
+                {
+                    _modules.Status = item.UserId;
+                }),
+                new MenuEntry("View Room Code", () =>
+                {
+                    _modules.Status = string.IsNullOrEmpty(item.RoomCode) ? "Unknown room" : item.RoomCode;
+                }),
+                new MenuEntry("Return to Queue", OpenReviewList)
+            };
+            OpenSpecial("REVIEW", entries);
+        }
+
+        private void OpenReviewKeyboard()
+        {
+            if (_reviewCase == null || !_reviews.Contains(_reviewCase))
+            {
+                OpenReviewList();
+                return;
+            }
+
+            var entries = new List<MenuEntry>();
+            foreach (char character in ReviewKeyboard)
+            {
+                char typed = character;
+                entries.Add(new MenuEntry(typed.ToString(), () =>
+                {
+                    if (_reviewNote.Length < 140)
+                    {
+                        _reviewNote += typed;
+                    }
+                }));
+            }
+
+            entries.Add(new MenuEntry("Space", () =>
+            {
+                if (_reviewNote.Length < 140)
+                {
+                    _reviewNote += " ";
+                }
+            }));
+            entries.Add(new MenuEntry("Delete", () =>
+            {
+                if (_reviewNote.Length > 0)
+                {
+                    _reviewNote = _reviewNote.Substring(0, _reviewNote.Length - 1);
+                }
+            }));
+            entries.Add(new MenuEntry("Clear Note", () => _reviewNote = ""));
+            entries.Add(new MenuEntry("Done", () => OpenReviewCase(_reviewCase)));
+            OpenSpecial("KEYBOARD", entries);
+        }
+
+        private void OpenReviewDecision(bool confirmed)
+        {
+            if (_reviewCase == null || !_reviews.Contains(_reviewCase))
+            {
+                OpenReviewList();
+                return;
+            }
+
+            var item = _reviewCase;
+            OpenSpecial("DECISION", new List<MenuEntry>
+            {
+                new MenuEntry(confirmed ? "YES: Confirm" : "YES: Dismiss", () =>
+                {
+                    if (_reviews.Complete(item, confirmed, _reviewNote))
+                    {
+                        _modules.Status = "Saved local " +
+                            (confirmed ? "confirmation" : "dismissal") + " for " + item.Player;
+                    }
+                    _reviewCase = null;
+                    _reviewNote = "";
+                    OpenReviewList();
+                }),
+                new MenuEntry("NO: Return", () => OpenReviewCase(item))
+            });
         }
 
         private void ChangePage(int direction)

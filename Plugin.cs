@@ -5,7 +5,7 @@ using UnityEngine;
 
 namespace FuckAllCheatersMenu
 {
-    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.8.6")]
+    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.8.7")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private WristMenu? _menu;
@@ -87,7 +87,7 @@ namespace FuckAllCheatersMenu
 
         private void CreateMenu()
         {
-            _menu = new WristMenu(_modules, _diagnostics, _settings, _mountOffset, _mountEuler, message => Logger.LogInfo(message));
+            _menu = new WristMenu(_modules, _diagnostics, _settings, _safety!.Reviews, _mountOffset, _mountEuler, message => Logger.LogInfo(message));
         }
 
         private void OnDestroy()
