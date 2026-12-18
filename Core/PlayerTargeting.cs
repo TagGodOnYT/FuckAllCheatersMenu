@@ -19,10 +19,12 @@ namespace FuckAllCheatersMenu
             internal readonly float DistanceMeters;
             internal readonly int Ping;
             internal readonly int Fps;
+            internal readonly VRRig Rig;
 
             internal SelectedPlayer(string id, string name, string room, int actor,
-                int playerCount, float distance, int ping, int fps)
+                int playerCount, float distance, int ping, int fps, VRRig rig)
             {
+                Rig = rig;
                 UserId = id;
                 Name = name;
                 RoomCode = room;
@@ -48,6 +50,8 @@ namespace FuckAllCheatersMenu
         private GameObject? _beamObject;
         private LineRenderer? _beam;
         private Material? _beamMaterial;
+        private GameObject? _endMarker;
+        private VRRig? _lockedRig;
         private float _nextBeamUpdate;
         private readonly LocalMenuSettings _settings;
         private ModuleManager? _menu;
@@ -69,6 +73,7 @@ namespace FuckAllCheatersMenu
             {
                 _mode = _mode == TargetMode.Profile ? TargetMode.Off : TargetMode.Profile;
                 _triggerHeld = true;
+                _lockedRig = null;
                 manager.Status = _mode == TargetMode.Profile
                     ? "Profile Gun: aim + press opposite trigger" : "Profile Gun disabled";
             }, () => ProfileEnabled));
@@ -76,6 +81,7 @@ namespace FuckAllCheatersMenu
             {
                 _mode = _mode == TargetMode.Report ? TargetMode.Off : TargetMode.Report;
                 _triggerHeld = true;
+                _lockedRig = null;
                 manager.Status = _mode == TargetMode.Report
                     ? "Report Gun: creates LOCAL review drafts only"
                     : "Report Gun disabled";
@@ -87,28 +93,19 @@ namespace FuckAllCheatersMenu
             if (_mode == TargetMode.Off || !PhotonNetwork.InRoom)
             {
                 _triggerHeld = false;
-                if (_beam != null)
-                {
-                    _beam.enabled = false;
-                }
+                _lockedRig = null;
+                HideBeam();
                 return;
             }
 
-            // Both guns use the real opposite-hand index finger, not the
-            // controller forward vector, which can point somewhere else.
-            if (!TryGetIndexRay(out Vector3 fingerTip, out Vector3 fingerDirection))
+            // The beam starts near the index fingertip, but its direction
+            // follows the HAND orientation. The animated finger curls when
+            // the trigger is pulled and must not rotate the gun's aim.
+            if (!TryGetIndexRay(out Vector3 origin, out Vector3 direction))
             {
-                if (_beam != null)
-                {
-                    _beam.enabled = false;
-                }
+                _lockedRig = null;
+                HideBeam();
                 return;
-            }
-
-            if (Time.unscaledTime >= _nextBeamUpdate)
-            {
-                _nextBeamUpdate = Time.unscaledTime + 0.05f;
-                UpdateBeam(fingerTip, fingerDirection);
             }
 
             bool triggerDown;
@@ -119,39 +116,47 @@ namespace FuckAllCheatersMenu
             }
             catch (Exception)
             {
+                HideBeam();
                 return;
             }
 
             bool newPress = triggerDown && !_triggerHeld;
             _triggerHeld = triggerDown;
-            if (!newPress)
+            if (!triggerDown)
             {
-                return;
+                _lockedRig = null;
             }
 
-            // Resolve fresh finger-tracking coordinates when the trigger is
-            // pressed; use the exact same ray shown by the aiming beam.
-            if (!TryGetIndexRay(out fingerTip, out fingerDirection))
+            // Only a fresh trigger edge chooses a player. While held, the
+            // local visual endpoint follows that selected rig, not the
+            // animated index finger or any new player under the cursor.
+            if (newPress)
             {
-                return;
+                SelectedPlayer? player = FindAimTarget(origin, direction);
+                if (player == null)
+                {
+                    _menu!.Status = "Player Gun: no visible player under pointer";
+                }
+                else
+                {
+                    _lockedRig = player.Rig;
+                    if (_mode == TargetMode.Profile)
+                    {
+                        OnProfileSelected?.Invoke(player);
+                        _menu!.Status = "Selected " + player.Name + " | " + player.UserId;
+                    }
+                    else
+                    {
+                        OnReportSelected?.Invoke(player);
+                        _menu!.Status = "Review draft: " + player.Name + " | no game report sent";
+                    }
+                }
             }
 
-            SelectedPlayer? player = FindAimTarget(fingerTip, fingerDirection);
-            if (player == null)
+            if (Time.unscaledTime >= _nextBeamUpdate)
             {
-                _menu!.Status = "Player Gun: no visible player under pointer";
-                return;
-            }
-
-            if (_mode == TargetMode.Profile)
-            {
-                OnProfileSelected?.Invoke(player);
-                _menu!.Status = "Selected " + player.Name + " | " + player.UserId;
-            }
-            else
-            {
-                OnReportSelected?.Invoke(player);
-                _menu!.Status = "Review draft: " + player.Name + " | no game report sent";
+                _nextBeamUpdate = Time.unscaledTime + 0.05f;
+                UpdateBeam(origin, direction);
             }
         }
 
@@ -159,40 +164,44 @@ namespace FuckAllCheatersMenu
         {
             origin = Vector3.zero;
             direction = Vector3.zero;
-            VRRig? localRig = GorillaTagger.Instance?.offlineVRRig;
-            if (localRig == null)
+            GorillaTagger? tagger = GorillaTagger.Instance;
+            if (tagger == null)
             {
                 return false;
             }
 
-            // A right-hand wrist menu uses the left index finger as the gun.
-            // A left-hand wrist menu uses the right index finger.
-            Transform? distal = null;
-            Transform? middle = null;
-            if (_settings.RightHandMenu && localRig.leftIndex != null)
-            {
-                distal = localRig.leftIndex.fingerBone3;
-                middle = localRig.leftIndex.fingerBone2;
-            }
-            else if (!_settings.RightHandMenu && localRig.rightIndex != null)
-            {
-                distal = localRig.rightIndex.fingerBone3;
-                middle = localRig.rightIndex.fingerBone2;
-            }
-
-            if (distal == null || middle == null)
+            bool shootLeft = _settings.RightHandMenu;
+            Transform? hand = shootLeft
+                ? tagger.leftHandTransform : tagger.rightHandTransform;
+            if (hand == null)
             {
                 return false;
             }
 
-            Vector3 segment = distal.position - middle.position;
-            if (!Finite(segment) || segment.sqrMagnitude < 0.000001f)
+            // Common Gorilla Tag gun-menu convention: stable controller
+            // orientation, independent of the trigger's finger animation.
+            direction = hand.forward;
+            if (!Finite(direction) || direction.sqrMagnitude < 0.25f)
             {
                 return false;
             }
+            direction.Normalize();
 
-            direction = segment.normalized;
-            origin = distal.position + direction * 0.012f;
+            // Preserve an index-tip beam origin when the finger bones are
+            // available. If they aren't, use the hand's front surface.
+            VRRig? localRig = tagger.offlineVRRig;
+            Transform? distal = localRig == null ? null :
+                shootLeft ? localRig.leftIndex?.fingerBone3 :
+                    localRig.rightIndex?.fingerBone3;
+            if (distal != null && Finite(distal.position))
+            {
+                origin = distal.position + direction * 0.018f;
+            }
+            else
+            {
+                origin = hand.position + direction * 0.08f;
+            }
+
             return Finite(origin);
         }
 
@@ -203,7 +212,20 @@ namespace FuckAllCheatersMenu
                 !float.IsNaN(value.z) && !float.IsInfinity(value.z);
         }
 
-        private void UpdateBeam(Vector3 fingerTip, Vector3 fingerDirection)
+        private void HideBeam()
+        {
+            if (_beam != null)
+            {
+                _beam.enabled = false;
+            }
+
+            if (_endMarker != null)
+            {
+                _endMarker.SetActive(false);
+            }
+        }
+
+        private void UpdateBeam(Vector3 origin, Vector3 direction)
         {
             if (_beam == null)
             {
@@ -224,6 +246,20 @@ namespace FuckAllCheatersMenu
                 _beam.endWidth = 0.002f;
                 _beam.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 _beam.receiveShadows = false;
+
+                _endMarker = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                _endMarker.name = "FACM Player Gun Endpoint";
+                _endMarker.transform.localScale = Vector3.one * 0.05f;
+                Collider? collider = _endMarker.GetComponent<Collider>();
+                if (collider != null)
+                {
+                    collider.enabled = false;
+                }
+                Renderer markerRenderer = _endMarker.GetComponent<Renderer>();
+                markerRenderer.sharedMaterial = _beamMaterial;
+                markerRenderer.shadowCastingMode =
+                    UnityEngine.Rendering.ShadowCastingMode.Off;
+                markerRenderer.receiveShadows = false;
             }
 
             if (_beam == null)
@@ -235,13 +271,57 @@ namespace FuckAllCheatersMenu
                 new Color32(255, 213, 65, 228) : new Color32(92, 193, 253, 228);
             _beam.startColor = marker;
             _beam.endColor = marker;
+            if (_beamMaterial != null)
+            {
+                _beamMaterial.color = marker;
+            }
+
+            Vector3 end;
+            if (_lockedRig != null && _triggerHeld &&
+                !_lockedRig.isLocal &&
+                _lockedRig.gameObject.activeInHierarchy &&
+                _lockedRig.headMesh != null)
+            {
+                // Lock-on follows the target until the trigger is released.
+                end = _lockedRig.headMesh.transform.position;
+            }
+            else
+            {
+                _lockedRig = null;
+                // One environment raycast per 50ms for the aiming orb,
+                // avoiding a player-rig scan on every rendered frame.
+                Vector3 castStart = origin + direction * 0.10f;
+                if (Physics.Raycast(castStart, direction, out RaycastHit hit,
+                    MaxAimDistance, Physics.DefaultRaycastLayers,
+                    QueryTriggerInteraction.Ignore))
+                {
+                    end = hit.point;
+                }
+                else
+                {
+                    end = origin + direction * MaxAimDistance;
+                }
+            }
+
             _beam.enabled = true;
-            _beam.SetPosition(0, fingerTip);
-            _beam.SetPosition(1, fingerTip + fingerDirection * MaxAimDistance);
+            _beam.SetPosition(0, origin);
+            _beam.SetPosition(1, end);
+            if (_endMarker != null)
+            {
+                _endMarker.SetActive(true);
+                _endMarker.transform.position = end;
+            }
         }
 
         public void Dispose()
         {
+            _lockedRig = null;
+            if (_endMarker != null)
+            {
+                UnityEngine.Object.Destroy(_endMarker);
+                _endMarker = null;
+            }
+
             if (_beamObject != null)
             {
                 UnityEngine.Object.Destroy(_beamObject);
@@ -319,7 +399,7 @@ namespace FuckAllCheatersMenu
                     AntiCheatMonitor.Clean(player.SanitizedNickName ?? player.NickName ?? "Player", 32),
                     PhotonNetwork.CurrentRoom?.Name ?? "", player.ActorNumber,
                     PhotonNetwork.CurrentRoom?.PlayerCount ?? 0, along,
-                    container.PlayerStats.Ping, container.PlayerStats.FPS);
+                    container.PlayerStats.Ping, container.PlayerStats.FPS, rig);
             }
 
             return selected;
