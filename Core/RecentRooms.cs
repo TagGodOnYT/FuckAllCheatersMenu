@@ -1,13 +1,17 @@
 using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
+using GorillaNetworking;
+using HarmonyLib;
+using System.Reflection;
+using System.Threading.Tasks;
 using Photon.Pun;
 
 namespace FuckAllCheatersMenu
 {
     // Stores only rooms actually visited, not an enumerated list of private rooms.
     // Counts for rooms left behind are snapshots, NOT live occupancy.
-    internal sealed class RecentRooms : ILocalModule
+    internal sealed class RecentRooms : ILocalModule, IDisposable
     {
         internal sealed class Entry
         {
@@ -24,6 +28,18 @@ namespace FuckAllCheatersMenu
         }
 
         private const int MaxEntries = 20;
+        private const string PatchId = "com.nexa.facm.strictrecentroomjoin";
+        private static RecentRooms? _activeInstance;
+        private readonly Harmony _harmony = new Harmony(PatchId);
+        private MethodInfo? _createRoomTarget;
+        private MethodInfo? _joinFailureTarget;
+        private bool _strictJoinActive;
+        private bool _creationBlocked;
+        private bool _otherJoinFailure;
+        private int _notFoundResponses;
+        private string _joinTarget = "";
+        internal bool QuickJoinAvailable => _createRoomTarget != null &&
+            _joinFailureTarget != null;
         private readonly ConfigEntry<string> _historyConfig;
         private readonly List<Entry> _history = new();
         private object? _currentRoom;
@@ -56,6 +72,167 @@ namespace FuckAllCheatersMenu
 
                 _history.Add(new Entry(bits[0], Math.Max(0, players),
                     new DateTime(ticks, DateTimeKind.Utc)));
+            }
+            InstallNoCreateGuard();
+        }
+
+        private void InstallNoCreateGuard()
+        {
+            try
+            {
+                // Game code uses createIfMissing=true on the normal private
+                // room flow. Refuse that fallback ONLY for our explicit
+                // quick-join operation, to avoid resurrecting empty rooms.
+                var type = typeof(NetworkSystemPUN);
+                var create = AccessTools.Method(type, "TryCreateRoom",
+                    new[] { typeof(string), typeof(RoomConfig) });
+                var failure = AccessTools.Method(type, "OnJoinRoomFailed",
+                    new[] { typeof(short), typeof(string) });
+                if (create == null || failure == null)
+                {
+                    return;
+                }
+
+                _activeInstance = this;
+                _harmony.Patch(create, prefix: new HarmonyMethod(
+                    AccessTools.Method(typeof(RecentRooms), nameof(BlockCreateForQuickJoin))));
+                _harmony.Patch(failure, postfix: new HarmonyMethod(
+                    AccessTools.Method(typeof(RecentRooms), nameof(ObserveRoomNotFound))));
+                _createRoomTarget = create;
+                _joinFailureTarget = failure;
+            }
+            catch (Exception)
+            {
+                _activeInstance = null;
+                if (_createRoomTarget != null)
+                {
+                    _harmony.Unpatch(_createRoomTarget, HarmonyPatchType.Prefix, PatchId);
+                    _createRoomTarget = null;
+                }
+                if (_joinFailureTarget != null)
+                {
+                    _harmony.Unpatch(_joinFailureTarget, HarmonyPatchType.Postfix, PatchId);
+                    _joinFailureTarget = null;
+                }
+            }
+        }
+
+        private static bool BlockCreateForQuickJoin(string roomName,
+            RoomConfig opts, ref Task<NetJoinResult> __result)
+        {
+            var instance = _activeInstance;
+            if (instance == null || !instance._strictJoinActive ||
+                !string.Equals(instance._joinTarget, roomName,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            instance._creationBlocked = true;
+            __result = Task.FromResult(NetJoinResult.Failed_Other);
+            return false;
+        }
+
+        private static void ObserveRoomNotFound(short __0, string __1)
+        {
+            var instance = _activeInstance;
+            if (instance == null || !instance._strictJoinActive)
+            {
+                return;
+            }
+
+            if (__0 == 32758)
+            {
+                instance._notFoundResponses++;
+            }
+            else
+            {
+                instance._otherJoinFailure = true;
+            }
+        }
+
+        internal bool QuickJoin(string roomCode)
+        {
+            if (!QuickJoinAvailable || !ValidCode(roomCode) || _strictJoinActive ||
+                PhotonNetworkController.Instance == null ||
+                NetworkSystem.Instance == null)
+            {
+                _manager!.Status = QuickJoinAvailable
+                    ? "Room join is already running or unavailable"
+                    : "Strict no-create join unavailable on this game build";
+                return false;
+            }
+
+            if (IsCurrentRoom(roomCode))
+            {
+                _manager!.Status = "You are already in room " + roomCode;
+                return false;
+            }
+
+            _strictJoinActive = true;
+            _joinTarget = roomCode;
+            _creationBlocked = false;
+            _otherJoinFailure = false;
+            _notFoundResponses = 0;
+            try
+            {
+                // Use the game's own connection flow and its join callback.
+                // Our narrowly scoped guard blocks only the create-room
+                // fallback if the target code cannot be joined.
+                PhotonNetworkController.Instance.AttemptToJoinSpecificRoomWithCallback(
+                    roomCode, JoinType.Solo, result => FinishQuickJoin(roomCode, result));
+                _manager!.Status = "Joining existing room " + roomCode + "...";
+                return true;
+            }
+            catch (Exception error)
+            {
+                _strictJoinActive = false;
+                _joinTarget = "";
+                _manager!.Status = "Room join failed to start: " + error.GetType().Name;
+                return false;
+            }
+        }
+
+        private void FinishQuickJoin(string code, NetJoinResult result)
+        {
+            // A callback may arrive after another menu action; only
+            // resolve the join operation that created this callback.
+            if (!_strictJoinActive || _joinTarget != code)
+            {
+                return;
+            }
+
+            bool blocked = _creationBlocked;
+            bool other = _otherJoinFailure;
+            int notFound = _notFoundResponses;
+            _strictJoinActive = false;
+            _joinTarget = "";
+
+            if (result == NetJoinResult.Success || result == NetJoinResult.AlreadyInRoom)
+            {
+                _manager!.Status = "Joined " + code;
+            }
+            else if (result == NetJoinResult.Failed_Full)
+            {
+                _manager!.Status = "Room " + code + " is full (kept in history)";
+            }
+            else
+            {
+                int regionCount = NetworkSystem.Instance?.regionNames?.Length ?? 0;
+                if (blocked && !other && regionCount > 0 && notFound >= regionCount)
+                {
+                    // Each configured region explicitly replied NotFound;
+                    // unlike a missing public listing, this is authoritative
+                    // negative evidence. Do not remove on timeout / failure.
+                    Remove(code);
+                    _manager!.Status = "Room not found in any region; removed " + code;
+                }
+                else
+                {
+                    _manager!.Status = blocked ?
+                        "Room wasn't found (or network unavailable); kept in history" :
+                        "Join failed; history retained";
+                }
             }
         }
 
@@ -183,6 +360,28 @@ namespace FuckAllCheatersMenu
             }
 
             return true;
+        }
+
+        public void Dispose()
+        {
+            _strictJoinActive = false;
+            _joinTarget = "";
+            if (_activeInstance == this)
+            {
+                _activeInstance = null;
+            }
+
+            if (_createRoomTarget != null)
+            {
+                _harmony.Unpatch(_createRoomTarget, HarmonyPatchType.Prefix, PatchId);
+                _createRoomTarget = null;
+            }
+
+            if (_joinFailureTarget != null)
+            {
+                _harmony.Unpatch(_joinFailureTarget, HarmonyPatchType.Postfix, PatchId);
+                _joinFailureTarget = null;
+            }
         }
 
         private void Persist()

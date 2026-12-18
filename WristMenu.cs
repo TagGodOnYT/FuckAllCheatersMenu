@@ -579,6 +579,14 @@ namespace FuckAllCheatersMenu
             OpenSpecial("ROOM DETAILS", new List<MenuEntry>
             {
                 new MenuEntry("Room Code", () => _modules.Status = item.Code),
+                new MenuEntry("Quick Join (No Create)", () =>
+                {
+                    if (_recentRooms.QuickJoin(item.Code))
+                    {
+                        HideSidePanel();
+                        CloseMenu();
+                    }
+                }),
                 new MenuEntry("Delete History Entry", () =>
                 {
                     _recentRooms.Remove(item.Code);
