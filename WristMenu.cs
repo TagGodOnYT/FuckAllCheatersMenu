@@ -33,6 +33,7 @@ namespace FuckAllCheatersMenu
         private readonly LocalDiagnostics _diagnostics;
         private readonly LocalMenuSettings _settings;
         private readonly IncidentReviewQueue _reviews;
+        private readonly RecentRooms _recentRooms;
         private MenuEntry[]? _specialEntries;
         private string _specialName = "";
         private IncidentReviewQueue.Case? _reviewCase;
@@ -79,7 +80,8 @@ namespace FuckAllCheatersMenu
         public bool IsAlive => _root != null;
 
         public WristMenu(ModuleManager modules, LocalDiagnostics diagnostics, LocalMenuSettings settings,
-            IncidentReviewQueue reviews, Vector3 mountOffset, Vector3 mountEuler, Action<string> log)
+            IncidentReviewQueue reviews, RecentRooms recentRooms,
+            Vector3 mountOffset, Vector3 mountEuler, Action<string> log)
         {
             _log = log;
             _openInput = new MenuOpenInput(log, () => _settings.NativeSteamVRInput);
@@ -87,6 +89,7 @@ namespace FuckAllCheatersMenu
             _diagnostics = diagnostics;
             _settings = settings;
             _reviews = reviews;
+            _recentRooms = recentRooms;
             _mountOffset = mountOffset;
             _mountEuler = mountEuler;
 
@@ -406,6 +409,7 @@ namespace FuckAllCheatersMenu
             }
 
             entries.Add(new MenuEntry("Incident Review", OpenReviewList));
+            entries.Add(new MenuEntry("Recent Rooms", OpenRecentRooms));
             entries.Add(new MenuEntry("Hide Side Panel", HideSidePanel));
             entries.Add(new MenuEntry("Close Menu", CloseMenu));
             _homeEntries = entries.ToArray();
@@ -538,6 +542,51 @@ namespace FuckAllCheatersMenu
         {
             _sidePanel.SetActive(false);
             _sideText.gameObject.SetActive(false);
+        }
+
+        public void OpenRecentRooms()
+        {
+            var entries = new List<MenuEntry>();
+            if (_recentRooms.History.Count == 0)
+            {
+                entries.Add(new MenuEntry("No recent rooms yet", () =>
+                    _modules.Status = "Join rooms normally to populate history"));
+            }
+            else
+            {
+                foreach (RecentRooms.Entry saved in _recentRooms.History)
+                {
+                    RecentRooms.Entry item = saved;
+                    int? live = _recentRooms.CurrentPlayerCount(item.Code);
+                    string countLabel = live.HasValue
+                        ? live.Value + " LIVE" : item.LastKnownPlayers + " last";
+                    entries.Add(new MenuEntry(Clip(item.Code, 15) + " [" + countLabel + "]",
+                        () => OpenRecentRoomDetails(item)));
+                }
+            }
+
+            OpenSpecial("RECENT ROOMS", entries);
+        }
+
+        private void OpenRecentRoomDetails(RecentRooms.Entry item)
+        {
+            int? live = _recentRooms.CurrentPlayerCount(item.Code);
+            ShowSidePanel("RECENT ROOM\n\nCode: " + item.Code +
+                "\nPlayers: " + (live.HasValue ? live.Value + " live" :
+                    item.LastKnownPlayers + " last observed") +
+                "\nLast visited UTC: " + item.LastVisitUtc.ToString("u") +
+                "\n\nPopulation is not checked remotely.");
+            OpenSpecial("ROOM DETAILS", new List<MenuEntry>
+            {
+                new MenuEntry("Room Code", () => _modules.Status = item.Code),
+                new MenuEntry("Delete History Entry", () =>
+                {
+                    _recentRooms.Remove(item.Code);
+                    HideSidePanel();
+                    OpenRecentRooms();
+                }),
+                new MenuEntry("Back to Recent Rooms", OpenRecentRooms)
+            });
         }
 
         public void OpenReviewList()

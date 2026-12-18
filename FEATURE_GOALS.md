@@ -30,3 +30,5 @@ For a single feature commit `<sha>`, run `git revert <sha>` (on a clean working 
 ## Added after initial plan
 
 7. Local user reports: manual-only `Report Locally` decision, persisted reported IDs, yellow ESP outlines and `YOU REPORTED THIS USER` nameplate tag. Distinct from automatic anti-cheat signals and not sent to the game.
+
+Checkpoint v0.8.11: Recent-room **history and last-known counts**, using only rooms the player joined. Quick join and authoritative existence handling are separate following checkpoints; old population snapshots are never shown as live.
