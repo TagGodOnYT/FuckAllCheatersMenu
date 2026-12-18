@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using HarmonyLib;
 using UnityEngine.InputSystem;
 using XRCommonUsages = UnityEngine.XR.CommonUsages;
 using UnityEngine;
@@ -17,7 +16,10 @@ namespace FuckAllCheatersMenu
     internal sealed class MenuOpenInput
     {
         private const float FallbackHoldSeconds = 1.2f;
+        private const int MaxNativeProbes = 2;
+        private const float NativeProbeCooldownSeconds = 30f;
         private readonly Action<string> _log;
+        private readonly Func<bool> _nativeInputEnabled;
         private readonly List<XRInputDevice> _leftDevices = new();
         private bool _wasStickPressed;
         private bool _holdConsumed;
@@ -26,13 +28,16 @@ namespace FuckAllCheatersMenu
         private bool _controllerLogged;
         private float _holdBegan = -1f;
         private float _nextSteamProbe;
+        private int _nativeProbeCount;
+        private bool _nativeEnabledBefore;
         private object? _steamClickAction;
         private MethodInfo? _steamClickGetState;
         private object[]? _steamClickArguments;
 
-        internal MenuOpenInput(Action<string> log)
+        internal MenuOpenInput(Action<string> log, Func<bool> nativeInputEnabled)
         {
             _log = log;
+            _nativeInputEnabled = nativeInputEnabled;
         }
 
         internal bool ConsumeToggle()
@@ -181,15 +186,30 @@ namespace FuckAllCheatersMenu
 
         private bool ReadSteamClick()
         {
-            if (_steamClickAction == null && Time.unscaledTime >= _nextSteamProbe)
+            // This is only needed for SteamVR/Steam Link users whose stick
+            // click is absent from Unity XR input. Oculus PC never needs it.
+            if (!_nativeInputEnabled())
             {
-                _nextSteamProbe = Time.unscaledTime + 2f;
+                _nativeEnabledBefore = false;
+                return false;
+            }
+
+            if (!_nativeEnabledBefore)
+            {
+                _nativeEnabledBefore = true;
+                _nativeProbeCount = 0;
+                _nextSteamProbe = Time.unscaledTime;
+            }
+
+            if (_steamClickAction == null && _nativeProbeCount < MaxNativeProbes &&
+                Time.unscaledTime >= _nextSteamProbe)
+            {
+                _nativeProbeCount++;
+                _nextSteamProbe = Time.unscaledTime + NativeProbeCooldownSeconds;
                 try
                 {
-                    Type? actions = AccessTools.TypeByName("Valve.VR.SteamVR_Actions") ??
-                        AccessTools.TypeByName("SteamVR_Actions");
-                    Type? source = AccessTools.TypeByName("Valve.VR.SteamVR_Input_Sources") ??
-                        AccessTools.TypeByName("SteamVR_Input_Sources");
+                    Type? actions = FindSteamType("Valve.VR.SteamVR_Actions", "SteamVR_Actions");
+                    Type? source = FindSteamType("Valve.VR.SteamVR_Input_Sources", "SteamVR_Input_Sources");
                     if (actions != null && source != null && source.IsEnum)
                     {
                         const BindingFlags flags = BindingFlags.Public |
@@ -235,9 +255,42 @@ namespace FuckAllCheatersMenu
                 _steamClickAction = null;
                 _steamClickGetState = null;
                 _steamClickArguments = null;
-                _nextSteamProbe = Time.unscaledTime + 2f;
+                _nativeProbeCount = 0;
+                _nextSteamProbe = Time.unscaledTime + NativeProbeCooldownSeconds;
                 return false;
             }
+        }
+
+        private static Type? FindSteamType(string fullName, string simpleName)
+        {
+            // Exact-name resolution avoids the Assembly.GetTypes() scans
+            // performed by Harmony AccessTools.TypeByName.
+            foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                string assemblyName = assembly.GetName().Name ?? string.Empty;
+                if (assemblyName != "Assembly-CSharp" &&
+                    assemblyName != "SteamVR" &&
+                    assemblyName != "SteamVR_Actions")
+                {
+                    continue;
+                }
+
+                try
+                {
+                    Type? type = assembly.GetType(fullName, false) ??
+                        assembly.GetType(simpleName, false);
+                    if (type != null)
+                    {
+                        return type;
+                    }
+                }
+                catch (Exception)
+                {
+                    // An unresolvable optional SteamVR assembly is fine.
+                }
+            }
+
+            return null;
         }
 
         private static bool ReadClick(XRInputDevice device)

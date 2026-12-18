@@ -8,11 +8,13 @@ namespace FuckAllCheatersMenu
         private readonly ConfigEntry<bool> _rightHand;
         private readonly ConfigEntry<bool> _holdSecondary;
         private readonly ConfigEntry<int> _colorTheme;
+        private readonly ConfigEntry<bool> _nativeSteamInput;
 
         public bool ShowPointer => _pointer.Value;
         public bool RightHandMenu => _rightHand.Value;
         public bool HoldSecondaryToOpen => _holdSecondary.Value;
         public int ColorTheme => _colorTheme.Value;
+        public bool NativeSteamVRInput => _nativeSteamInput.Value;
 
         public LocalMenuSettings(ConfigFile config)
         {
@@ -22,6 +24,8 @@ namespace FuckAllCheatersMenu
                 "Hold Y (or B for right-hand mode) to show the menu; stick click / F8 still toggle.");
             _colorTheme = config.Bind("Menu", "ColorTheme", 0,
                 "Menu theme: 0=Crimson, 1=Steel, 2=Violet.");
+            _nativeSteamInput = config.Bind("Input", "EnableNativeSteamVRInput", false,
+                "Enable optional SteamVR joystick-click input fallback; keep OFF for Oculus PC.");
         }
 
         public void Register(ModuleManager manager)
@@ -38,6 +42,13 @@ namespace FuckAllCheatersMenu
             {
                 _holdSecondary.Value = !_holdSecondary.Value;
             }, () => HoldSecondaryToOpen));
+            manager.Register("Settings", new MenuEntry("Native SteamVR Input", () =>
+            {
+                _nativeSteamInput.Value = !_nativeSteamInput.Value;
+                manager.Status = _nativeSteamInput.Value
+                    ? "SteamVR native input enabled" : "SteamVR native input disabled";
+            }, () => NativeSteamVRInput));
+
             manager.Register("Settings", new MenuEntry("Cycle Color Theme", () =>
             {
                 _colorTheme.Value = (_colorTheme.Value + 1) % 3;

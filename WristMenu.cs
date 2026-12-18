@@ -71,7 +71,7 @@ namespace FuckAllCheatersMenu
         public WristMenu(ModuleManager modules, LocalDiagnostics diagnostics, LocalMenuSettings settings, Vector3 mountOffset, Vector3 mountEuler, Action<string> log)
         {
             _log = log;
-            _openInput = new MenuOpenInput(log);
+            _openInput = new MenuOpenInput(log, () => _settings.NativeSteamVRInput);
             _modules = modules;
             _diagnostics = diagnostics;
             _settings = settings;
