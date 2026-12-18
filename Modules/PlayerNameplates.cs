@@ -10,6 +10,7 @@ namespace FuckAllCheatersMenu
         private readonly AntiCheatMonitor _monitor;
         private readonly Dictionary<VRRig, PlayerNameplate> _plates = new();
         private readonly Dictionary<VRRig, FlaggedPlayerOutline?> _outlines = new();
+        private readonly Dictionary<VRRig, VisibilitySample> _visibility = new();
         private readonly HashSet<VRRig> _seen = new();
         private readonly List<VRRig> _remove = new();
         private readonly RaycastHit[] _occlusionHits = new RaycastHit[64];
@@ -18,6 +19,13 @@ namespace FuckAllCheatersMenu
         private FlaggedPlayerOutline.Materials? _outlineMaterials;
         private bool _outlineShaderChecked;
         private const float MaxDistance = 60f;
+        private const float VisibilityInterval = 0.1f;
+
+        private sealed class VisibilitySample
+        {
+            internal bool Visible;
+            internal float NextSampleAt;
+        }
         private float _nextReportRefresh;
         public bool Enabled { get; private set; } = true;
         public bool ShowStats { get; private set; } = true;
@@ -128,9 +136,24 @@ namespace FuckAllCheatersMenu
                 if (plate != null)
                 {
                     string nickname = AntiCheatMonitor.Clean(owner.SanitizedNickName ?? owner.NickName ?? "Player", 32);
-                    bool visible = HasMapLineOfSight(camera.transform.position, offset) &&
-                        HasMapLineOfSight(camera.transform.position, offset - Vector3.up * 0.32f);
-                    plate.Update(position, camera, nickname, report, refreshPlayerReport, ShowStats, container.PlayerStats, deltaTime, visible);
+                    // Cache physics visibility for a short window instead of
+                    // performing two raycasts per rig on EVERY render frame.
+                    if (!_visibility.TryGetValue(rig, out VisibilitySample? sample))
+                    {
+                        sample = new VisibilitySample();
+                        _visibility.Add(rig, sample);
+                    }
+
+                    if (Time.unscaledTime >= sample.NextSampleAt)
+                    {
+                        sample.Visible = HasMapLineOfSight(camera.transform.position, offset) &&
+                            HasMapLineOfSight(camera.transform.position, offset - Vector3.up * 0.32f);
+                        // Stagger checks across rigs to avoid synchronized bursts.
+                        sample.NextSampleAt = Time.unscaledTime + VisibilityInterval +
+                            ((rig.GetInstanceID() & 7) * 0.007f);
+                    }
+
+                    plate.Update(position, camera, nickname, report, refreshPlayerReport, ShowStats, container.PlayerStats, deltaTime, sample.Visible);
                 }
 
                 if (ShowOutlines && _monitor.ShowReports)
@@ -178,6 +201,7 @@ namespace FuckAllCheatersMenu
             foreach (VRRig rig in _remove)
             {
                 _plates.Remove(rig);
+                _visibility.Remove(rig);
             }
 
             _remove.Clear();
@@ -240,6 +264,7 @@ namespace FuckAllCheatersMenu
             }
 
             _plates.Clear();
+            _visibility.Clear();
             _artwork?.Dispose();
             _artwork = null;
         }

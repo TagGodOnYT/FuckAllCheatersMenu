@@ -30,3 +30,9 @@ Player IDs and names may be sensitive. Keep logs private and redact before
 sharing. No test or synthetic incident records are generated.
 
 In v0.8.2, the safety TSV and JSONL files share one worker. A maximum of 512 queued lines is retained; extra entries are dropped under sustained overload to keep VR responsive. The menu count reflects JSON reports successfully written, not queued records. The 15-second per-subject anti-cheat signal throttle does not change the game's actual reports.
+
+## v0.8.3 VR performance adjustments
+
+- The RPC/Photon hang watchdog is diagnostic-only and **disabled by default**. To enable full tracing for troubleshooting, set `[Diagnostics] EnableHangWatchdog = true` in the generated BepInEx plugin config, then restart the game. Ordinary anti-crash protections remain active.
+- Nameplate line-of-sight raycasts are cached for approximately 100 to 150 ms per player and staggered across players, instead of two raycasts per player per render frame. This can introduce a short visibility lag behind walls, in exchange for less main-thread physics work.
+- The anti-crash rejection summary log is throttled to once every six seconds rather than every two seconds; it still records safety events through the existing evidence pathway.

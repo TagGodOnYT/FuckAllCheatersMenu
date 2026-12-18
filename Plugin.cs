@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace FuckAllCheatersMenu
 {
-    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.8.2")]
+    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.8.3")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private WristMenu? _menu;
@@ -47,9 +47,17 @@ namespace FuckAllCheatersMenu
             _modules.AddModule(_reportMonitor);
             _modules.AddModule(_nameplates);
             CreateMenu();
-            _watchdog = new HangWatchdog(Path.Combine(Paths.BepInExRootPath, "FACM-Hang.log"),
-                message => Logger.LogInfo(message));
-            Logger.LogInfo("FACM 0.8.2 buffered local evidence reports enabled: BepInEx/FACM-Reports.jsonl.");
+            // The hang watchdog instruments every RPC it observes and takes
+            // synchronization locks on those hot paths. It's diagnostic,
+            // not a protective guard, so leave it disabled in normal VR play.
+            bool enableWatchdog = Config.Bind("Diagnostics", "EnableHangWatchdog", false,
+                "Extra RPC/Photon hang tracing (costs CPU). Restart Gorilla Tag to change.").Value;
+            if (enableWatchdog)
+            {
+                _watchdog = new HangWatchdog(Path.Combine(Paths.BepInExRootPath, "FACM-Hang.log"),
+                    message => Logger.LogInfo(message));
+            }
+            Logger.LogInfo("FACM 0.8.3 reduced main-thread diagnostics and nameplate occlusion checks.");
         }
 
         private void LateUpdate()

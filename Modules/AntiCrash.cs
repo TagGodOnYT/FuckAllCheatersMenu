@@ -188,7 +188,7 @@ namespace FuckAllCheatersMenu
             long now = Stopwatch.GetTimestamp();
             long scheduled = Interlocked.Read(ref _nextLog);
             if (now < scheduled ||
-                Interlocked.CompareExchange(ref _nextLog, now + Stopwatch.Frequency * 2, scheduled) != scheduled)
+                Interlocked.CompareExchange(ref _nextLog, now + Stopwatch.Frequency * 6, scheduled) != scheduled)
             {
                 return;
             }
