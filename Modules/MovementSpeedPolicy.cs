@@ -7,6 +7,14 @@ namespace FuckAllCheatersMenu
     // Conservative locomotion heuristic, NOT a hard anti-cheat speed cap.
     // The game exposes jump-launch caps, not a universal world-space
     // player speed maximum; movement mechanics can legitimately exceed them.
+
+    //This can only be Semi-Reliable IN FOREST!!!!!!!
+    //This can only be Semi-Reliable IN FOREST!!!!!!!
+    //This can only be Semi-Reliable IN FOREST!!!!!!!
+    //This can only be Semi-Reliable IN FOREST!!!!!!!
+    //This can only be Semi-Reliable IN FOREST!!!!!!!
+    //This can only be Semi-Reliable IN FOREST!!!!!!!
+    
     internal readonly struct MovementAllowance
     {
         internal readonly float HorizontalThreshold;
