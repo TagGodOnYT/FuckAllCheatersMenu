@@ -305,3 +305,34 @@ in Unity frame/network hooks.
 
 Reference: [OBS WebSocket v5 protocol](https://github.com/obsproject/obs-websocket/blob/master/docs/generated/protocol.md)
 (`SaveReplayBuffer`, `ReplayBufferSaved`, `GetLastReplayBufferReplay`).
+
+## In progress (v0.8.28): proximity-aware Mass Tag evidence
+
+**Source code committed but not yet compiled or VR-tested.** This section
+updates the original mass-tag research section above; the older design
+decisions remain in place.
+
+- [`Modules/MassTagObserver.cs`](../Modules/MassTagObserver.cs) observes
+  Infection room snapshots at about 10 Hz, resetting on room/roster/mode
+  changes and infection list reductions (possible round resets).
+- [`Modules/MassTagProximityPolicy.cs`](../Modules/MassTagProximityPolicy.cs)
+  treats touching-distance clusters as a possible normal chain of tags.
+  At least two newly infected users without a plausible spatial connection
+  to anyone already infected generate an **unverified ROOM-wide anomaly**.
+  Large rig jumps, absent positions and sampling gaps suppress detections.
+- [`Modules/SafetyEvidence.cs`](../Modules/SafetyEvidence.cs) writes the
+  full room roster and UTC timestamp, master actor as context, user IDs,
+  prior/current known poses and infection status to JSONL, readable text,
+  and TSV when local evidence saving is ON. Visual alerts do not depend
+  on the evidence-writing toggle.
+- [`Plugin.cs`](../Plugin.cs) connects the module callback. The Safety
+  menu can toggle **Mass Tag Evidence**.
+- [`Tests/Program.cs`](../Tests/Program.cs) includes group-reachability
+  unit cases, but they have not yet been executed against .NET in this
+  environment. Actual game network behavior and false-positive rate still
+  require controlled private-lobby tests.
+
+**Tagger attribution remains unknown** unless a validated future source
+gives us successful tagger/victim identity for remote player pairs.
+A spatial anomaly cannot single out the room master client or a distant
+player as the culprit. No automatic reports or accusations are made.
