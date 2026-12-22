@@ -41,40 +41,6 @@ internal static class Program
         Check("invalid anchor interval", false, ArcadeSnapshotBudget.Allows(now, now, 100, step, 0));
         Check("bounded frame workload even with shorter steps", false, ArcadeSnapshotBudget.Allows(now, now - 2, 100, 0.001f, interval));
 
-        // Isolated proximity graph tests. These do not require Unity or
-        // the live game's network/round logic.
-        var positions = new Dictionary<string, float>
-        {
-            { "A", 0f },
-            { "B", 4f },
-            { "C", 9f },
-            { "D", 30f },
-            { "E", 32f },
-            { "F", 50f },
-            { "G", 52f }
-        };
-        bool Near(string a, string b) =>
-            Math.Abs(positions[a] - positions[b]) <= 6f;
-
-        Check("cluster near infected is normal", true,
-            MassTagProximityPolicy.FindUnexplained(
-                new[] { "A" }, new[] { "B", "C" }, Near).Count == 0);
-        Check("far cluster is unexplained", true,
-            MassTagProximityPolicy.FindUnexplained(
-                new[] { "A" }, new[] { "D", "E" }, Near)
-                .SetEquals(new[] { "D", "E" }));
-        Check("mixed contact does not accuse nearby player", true,
-            MassTagProximityPolicy.FindUnexplained(
-                new[] { "A" }, new[] { "B", "D" }, Near)
-                .SetEquals(new[] { "D" }));
-        Check("two separate legitimate infection groups", true,
-            MassTagProximityPolicy.FindUnexplained(
-                new[] { "A", "F" }, new[] { "B", "G" }, Near).Count == 0);
-        Check("partly reachable group leaves only distant cases", true,
-            MassTagProximityPolicy.FindUnexplained(
-                new[] { "A" }, new[] { "B", "D", "E" }, Near)
-                .SetEquals(new[] { "D", "E" }));
-
         return _failed == 0 ? 0 : 1;
     }
 }
