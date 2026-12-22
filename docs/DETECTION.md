@@ -1,0 +1,80 @@
+# Detection, anti-crash, and research
+
+> **Scope:** FACM is a client-side evidence and defensive utility, not a server anti-cheat. Detectors produce observations for review, not validated verdicts. Build and VR testing against the installed Gorilla Tag version remain required.
+
+[Documentation index](INDEX.md) · [Full roadmap and rollback history](ROADMAP.md) · [Case and evidence handling](REPORTING.md)
+
+## Current source map
+
+| Area | Implementation |
+| --- | --- |
+| Locally observed anti-cheat calls | [`Modules/AntiCheatMonitor.cs`](../Modules/AntiCheatMonitor.cs) |
+| Movement observation | [`Modules/MovementSpeedPolicy.cs`](../Modules/MovementSpeedPolicy.cs), [`Modules/SafetyEvidence.cs`](../Modules/SafetyEvidence.cs) |
+| Network/crash defenses | [`Modules/AntiCrash.cs`](../Modules/AntiCrash.cs), [`Modules/AntiCrashAdditional.cs`](../Modules/AntiCrashAdditional.cs), [`Modules/AntiCrashArcadeRpc.cs`](../Modules/AntiCrashArcadeRpc.cs) |
+| Audio and stall safeguards | [`Modules/AudioMemoryGuard.cs`](../Modules/AudioMemoryGuard.cs), [`Modules/HangWatchdog.cs`](../Modules/HangWatchdog.cs) |
+| Recording and reviewing observations | [`Core/IncidentFileWriter.cs`](../Core/IncidentFileWriter.cs), [`Core/IncidentReviewQueue.cs`](../Core/IncidentReviewQueue.cs) |
+| Focused guard tests | [`Tests/Program.cs`](../Tests/Program.cs) |
+
+## Current movement heuristic (v0.8.21–0.8.22)
+
+Research used a decompiled `Industry-Gtag/GTFiles` snapshot at `25717d0401f756f9a8a2beee190b7f01ee29f5b5`, including `GorillaTagManager.LocalPlayerSpeed`, `InterpolatedInfectedJumpSpeed`, and `GTPlayer` jump/moving surface logic. Those findings are **not** a guarantee of current game-build limits.
+
+- Sample remote *head* position every **0.25 s**; compute **horizontal (X/Z)** distance over time, not full 3D displacement.
+- Discard downward-moving samples of at least **2.5 m/s**, invalid frames, and stale samples. A downward/failing sample resets the streak.
+- Apply the rule only to recognized vanilla Tag/Infection or Casual mechanics; skip custom/unknown modes, Hunt, Paintbrawl, and special movement modes.
+- Reference normal players' runtime `slowJumpLimit`, and Rock Monkey's conservative allowance `max(fastJumpLimit, slowJumpLimit * 3)`. The **3x** figure is a safety allowance, not independently verified current-build physics.
+- Use infected interpolation `lerp(slowJumpLimit, fastJumpLimit, (participating - infected) / (participating - 1))` with appropriate edge handling.
+- Flag heuristic horizontal excess above `max(20, 2.75 * roleLaunchReference + 4)` m/s only after **three consecutive samples**, with **60 s** per-user cooldown. With reference 6.5 m/s: about **21.9 m/s** normal or **57.6 m/s** Rock (as examples, not universal speed limits).
+- Role changes reset the streak. This intentionally sacrifices recall to avoid accusing legitimate players.
+
+**Known limitations:** Mountains slides, moving surfaces, ziplines, water, teleports, interpolation and bursts of packet delivery can still cause false positives. The commonly cited 6.5 m/s value is a jump-launch cap seen in one reset path, **not** a verified universal world-space maximum.
+
+**Regression checkpoints:** `f69ced4338df5e1ab2ef7702b3848f4c1e36764d` (pre-contextual change), `de5eefafa1988b7674e3c3baf6476ff8ec1f211f` (before Casual support).
+
+## Locally observed game's anti-cheat calls (v0.8.18)
+
+The Harmony postfix on `MonkeAgent.SendReport` observes **method calls on this client**, not an authoritative anti-cheat total, remote server acceptance or confirmed malicious behavior.
+
+- First observation of a player's reported ID establishes a baseline only.
+- Further local observations emit an unverified review signal when the count rises and the existing 15-second throttle permits it.
+- Repainting a UI or reading an unchanged count does not create another incident.
+- This logic is independent from movement evidence. A menu modifying report dispatch could cause a call without the intended backend transmission.
+
+**Rollback:** `72f344eb7b486903d972ca2f43b4f9960d728d91`.
+
+## Research: mass infections / Tag All (not implemented)
+
+The studied third-party Pixelyth menu includes multiple Tag All paths: a master-client branch changing the infection list; a regular branch moving a networked rig to targets before requesting tags; and an instant branch sending targeted rig positions to the master client. Source: [Pixelyth Advantages.cs](https://github.com/PixelCattt/Pixelyth-Menu/blob/master/Mods/Advantages.cs). This is **source inspection**, not runtime validation, and does not prove what ordinary observers see.
+
+**Decision:** An unusually rapid set of infection transitions without a verified legal round-state explanation becomes a **room-wide anomaly**, not an accusation.
+
+Capture an immutable snapshot at observation time:
+
+1. Actually joined room code, UTC send/receive or observation time, map, mode, round phase, infection state before and after.
+2. **All** room participants with displayed names, stable user IDs, actor numbers, last-known positions and sample times; actor numbers are session-local and reusable.
+3. Master-client identity **for context only**. The master being present or applying state does not identify the instigator.
+4. Any related Photon event's sender actor, code, time and safe contextual metadata, with uncertainty and visibility limitations.
+
+If **Player B sent an unusual event shortly before the anomaly**, store **"possible lead: Player B"**, *not* "Player B caused it." Require understanding of the event's allowed semantics and authority, independent corroboration, and controlled reproduction before a player-specific conclusion. Temporal correlation is not causation. Missing/out-of-order packets, master-only position updates, legitimate round changes, transitions and joins/leaves must be excluded.
+
+**Open verification:** Does `GorillaTagManager.ReportTag(taggedPlayer, taggingPlayer)` run on ordinary clients observing two other players? Is it pre-request or post-accepted-tag? Its existence in a third-party Harmony patch is not sufficient evidence of either.
+
+## Research: Ghost Mode and serialization (not implemented)
+
+[Pixelyth `Movement.Ghost()`](https://github.com/PixelCattt/Pixelyth-Menu/blob/master/Mods/Movement.cs) disables `VRRig.LocalRig.enabled`. [Pixelyth `SerializePatch`](https://github.com/PixelCattt/Pixelyth-Menu/blob/master/Patches/Menu/SerializePatch.cs) can suppress `PhotonNetwork.RunViewUpdate` via a Harmony Prefix. Other mods use custom serialization, so no normal update does **not** imply no network traffic.
+
+Distinguish **no visible movement** from **no new serialized rig state**. A player can stand perfectly still while continuing to send valid pose updates. A frozen rig can also result from an application stall, headset interruption, lost/reordered packets or delayed serialization. One second is a research observation window, **not** proof of ghost mode or 1,000 ms ping. Correlate updates with independent, successfully processed game interactions, and validate in consenting private test rooms.
+
+## Research: staff avoidance and anti-report disconnect (not implemented)
+
+Pixelyth's [`Safety.cs`](https://github.com/PixelCattt/Pixelyth-Menu/blob/master/Mods/Safety.cs) shows anti-moderator cosmetics checks and anti-report button-hand proximity checks followed by a room exit. FACM can research join/leave *correlation*, but other players can quit, move through map portals, lose connectivity or leave away from GorillaComputer.
+
+Record room membership timestamps, last known sampled positions (rig may disappear before leave notification), known legal transitions and the observed trigger. **Do not** call distance from the computer proof of cheating. Verify staff identity rather than trusting cosmetic claims alone.
+
+## Future research
+
+Photon custom-property baseline and known-mod *indicators* (spoofable and often voluntary); unauthorized event/object manipulation; spoofed rigs and missing scoreboard entries; scale/long-arms rules; voice anomaly protections; and flight/platform observations. No automatic reports, punishments, or guilty verdicts are justified by these speculative signals.
+
+## Test requirements
+
+Use the actual installed game assemblies and consenting test rooms. Record counterexamples for legal movement, packet loss and stalls, headsets with altered scale, infection resets, players joining/leaving, and round transitions. Measure false-positive rates before enabling any proposed automatic candidate generation.
