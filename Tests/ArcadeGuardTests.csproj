@@ -6,5 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Modules/ArcadeSnapshotBudget.cs" Link="ArcadeSnapshotBudget.cs" />
+    <Compile Include="../Modules/MassTagProximityPolicy.cs" Link="MassTagProximityPolicy.cs" />
   </ItemGroup>
 </Project>
