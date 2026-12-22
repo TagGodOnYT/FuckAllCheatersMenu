@@ -110,12 +110,7 @@ Infection state may be updated before or after the networked avatar pose
 visible to this client. The design therefore suppresses many uncertain
 situations and may miss real cheating.
 
-**Testing:** The pure cluster-reachability algorithm has test cases in
-[`Tests/Program.cs`](../Tests/Program.cs). These tests still require
-running `dotnet run --project Tests/ArcadeGuardTests.csproj` on a system
-with .NET installed. The Gorilla Tag plugin also requires a local build
-against current game DLLs and consenting private-lobby trials. No runtime
-success is claimed here.
+**Validation status:** No unit tests are maintained for this prototype by maintainer preference. Building against current Gorilla Tag DLLs and in-headset observation are deferred. No runtime success is claimed here.
 
 ### Original Tag All research
 
