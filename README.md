@@ -4,6 +4,12 @@ A **Gorilla Tag player-inspection, anti-crash and local evidence tool**. FACM is
 
 > **Important:** All flags are local observations for review. **Report Locally** writes a local decision and mark; it does **not** send an official Gorilla Tag report. Development checkpoints may be source-only and require in-game verification.
 
+## Development transparency
+
+**FACM is an AI-assisted development project.** It is directed and maintained by **Nexa (TagGodOnYT)**, with assistance from AI tools, including ChatGPT, for code generation and refinement, research, debugging, and documentation.
+
+AI assistance is **not** evidence that the code is correct, secure, compatible with the current game build, or tested in VR. Source changes, proposed detections, and documentation should be independently reviewed and tested before they are treated as reliable. The project maintainer makes the final development decisions.
+
 ## Quick access
 
 | What you need | Open |
