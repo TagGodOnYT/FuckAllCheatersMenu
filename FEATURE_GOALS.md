@@ -163,3 +163,55 @@ observed away from normal room-exit controls or map transition zones.
 - Preserve review notes, details, list refresh, local report bookkeeping,
   and the distinction between manual decisions and actual game reports.
 - No automatic game report or change to evidence classification.
+
+## Planned (not implemented): recover previously confirmed local cases
+
+**Problem:** the redundant "Confirm (manual)" case action looked to the user
+like the way to report locally. They entered detailed notes but selected that
+action instead, which closed cases as `confirmed_by_user` without applying
+the local report marking.
+
+- Add a **Review History / Recover Confirmed** view for past manually
+  confirmed cases, including existing player details, room, timestamps,
+  evidence type and **saved notes**.
+- Read existing `facm.manualReview.v1` events from `FACM-Reports.jsonl`
+  (and its rotated `.previous` file when present). Use a bounded,
+  background-safe load that cannot stall the VR frame. Do not assume files
+  beyond the retained history exist.
+- Permit an explicit **Mark Reported Locally** decision with its own Yes /
+  Cancel prompt; reuse the existing local report callback/marking semantics.
+- Append an amendment/reclassification event referencing the original review
+  ID and preserving the original event and notes. Do **not** silently rewrite
+  or delete evidence or duplicate the case, and avoid reapplying an amendment.
+- Cases already `reported_locally` or dismissed are not silently promoted.
+  The local report marker remains a client-local user decision; do not claim
+  that a Gorilla Tag backend report was sent.
+- Verify history persistence and reconciliation across restarts, older
+  evidence versions, malformed/partial lines and log rotation.
+
+## Planned (not implemented): replace paginated case-note keyboard
+
+**Problem:** the current `WristMenu.OpenReviewKeyboard()` fills a list of
+A-Z, 0-9, Space, Delete, Clear and Done, with only seven list buttons per
+page. Entering longer case notes in VR requires changing pages repeatedly.
+
+- Replace the list-based character menu with a purpose-built floating
+  **QWERTY keyboard panel**, while keeping FACM's usual wrist menu for
+  navigation.
+- Show a legible multiline note preview and character count; support
+  Shift/case, numbers/symbols, Space, Backspace, optional long-press delete,
+  Clear with confirmation, Cancel and Done. Avoid accidental data loss.
+- Provide large tactile keys and opposite-hand fingertip interaction;
+  include touch debouncing, haptic feedback where supported, and safe
+  positioning relative to the headset/controller without blocking gameplay.
+- Keep typing responsive across supported VR setups and player scale.
+  Preserve desktop keyboard input as a fallback and existing note-length
+  validation (currently 140 characters) until a deliberate limit change.
+- Do not clear draft notes on keyboard close, layout switch, accidental
+  click, or menu reopen. Keep evidence persistence independent from the
+  keyboard presentation.
+- VR test QWERTY accuracy, accidental touches, legibility, panel placement,
+  scaled players, and Oculus Air Link + SteamVR input.
+
+These are **roadmap goals only**; no gameplay or menu implementation has
+been changed.
