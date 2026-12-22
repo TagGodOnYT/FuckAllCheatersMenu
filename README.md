@@ -6,9 +6,9 @@ A **Gorilla Tag player-inspection, anti-crash and local evidence tool**. FACM is
 
 ## Development transparency
 
-**FACM is an AI-assisted development project.** It is directed and maintained by **Nexa (TagGodOnYT)**, with assistance from AI tools, including ChatGPT, for code generation and refinement, research, debugging, and documentation.
+**FACM is an AI-assisted development project.** It is directed and maintained by **Nexa (TagGodOnYT)**, a developer who is capable of designing and implementing these systems independently. AI tools, including ChatGPT, are used primarily to **save time and accelerate development**, including code drafting and refinement, research, debugging, and documentation. Using AI is a workflow choice, **not an indication of a lack of programming skill or technical understanding**.
 
-AI assistance is **not** evidence that the code is correct, secure, compatible with the current game build, or tested in VR. Source changes, proposed detections, and documentation should be independently reviewed and tested before they are treated as reliable. The project maintainer makes the final development decisions.
+The maintainer determines the project's goals, architecture, and final development decisions. AI assistance does **not** guarantee that code is correct, secure, compatible with the current game build, or tested in VR. All source changes and detection claims still require review and real-world validation.
 
 ## Quick access
 
