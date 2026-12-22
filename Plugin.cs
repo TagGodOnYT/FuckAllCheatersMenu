@@ -1,6 +1,7 @@
 using System.IO;
 using BepInEx;
 using BepInEx.Configuration;
+using FuckAllCheatersMenu.Modules;
 using UnityEngine;
 
 namespace FuckAllCheatersMenu
@@ -56,6 +57,7 @@ namespace FuckAllCheatersMenu
             _modules.AddModule(_playerTargeting);
             _recentRooms = new RecentRooms(Config);
             _modules.AddModule(_recentRooms);
+            _modules.AddModule(new MassTagObserver());
             CreateMenu();
             // The hang watchdog instruments every RPC it observes and takes
             // synchronization locks on those hot paths. It's diagnostic,
