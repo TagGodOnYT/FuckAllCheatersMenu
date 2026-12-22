@@ -327,10 +327,9 @@ decisions remain in place.
   on the evidence-writing toggle.
 - [`Plugin.cs`](../Plugin.cs) connects the module callback. The Safety
   menu can toggle **Mass Tag Evidence**.
-- [`Tests/Program.cs`](../Tests/Program.cs) includes group-reachability
-  unit cases, but they have not yet been executed against .NET in this
-  environment. Actual game network behavior and false-positive rate still
-  require controlled private-lobby tests.
+- No dedicated unit tests are maintained for this prototype by maintainer
+  preference. Compilation, actual game behavior and false-positive rate
+  verification are deferred until the next chosen validation session.
 
 **Tagger attribution remains unknown** unless a validated future source
 gives us successful tagger/victim identity for remote player pairs.
