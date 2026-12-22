@@ -100,6 +100,17 @@ namespace FuckAllCheatersMenu
                     continue;
                 }
 
+                // Ignore this noisy game's report reason in FACM's local
+                // AC indicators and review cases. The game's actual
+                // MonkeAgent.SendReport call still executes unchanged.
+                // Filter before allocating ReportInfo or raising a signal.
+                string cleanReason = Clean(report.Reason, 80);
+                if (cleanReason.IndexOf("SetOwnershipFromMasterClient",
+                    StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    continue;
+                }
+
                 if (!_reports.TryGetValue(report.Id, out var info))
                 {
                     if (_reports.Count >= 128)
@@ -112,7 +123,6 @@ namespace FuckAllCheatersMenu
                 }
 
                 DateTime now = DateTime.UtcNow;
-                string cleanReason = Clean(report.Reason, 80);
                 info.Count++;
                 info.LatestReason = cleanReason;
                 info.LastSeenUtc = now;
