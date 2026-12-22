@@ -215,3 +215,42 @@ page. Entering longer case notes in VR requires changing pages repeatedly.
 
 These are **roadmap goals only**; no gameplay or menu implementation has
 been changed.
+
+## Research decision (2026-12-22): mass tagging, room anomalies and attribution
+
+**Status: research-only; not implemented and not validated against the
+current Gorilla Tag game assemblies or in a controlled lobby.**
+
+- Investigate the `Tag All` exploit family, including rapid successive
+  tag requests, master-client infection-list changes, and client position
+  serialization specifically addressed to the master client. An infection
+  burst by itself does **not** prove an exploit; round transitions and
+  other legitimate gameplay changes must be ruled out.
+- When several players become infected in an implausibly short interval,
+  initially record a **ROOM-WIDE ANOMALY**, not a case against any player.
+  Record UTC event and receipt timestamps, room code (when actually joined),
+  game mode, round phase, previous/new infection state, and each
+  participating player's displayed name, stable user ID, Photon actor
+  number, last known position and sample time.
+- Snapshot **all room participants** and explicitly record the current
+  Photon master-client identity as **context only**, not an accusation.
+  Do not infer that the master initiated the anomaly simply because their
+  client may apply authoritative state transitions.
+- If **Player B** sends an unusual Photon event shortly before the mass
+  infection, list B as a **possible lead / candidate contributor**, not
+  as the confirmed cause. Preserve the observed event code, sender actor,
+  timing, payload-safe metadata, relevant network context and uncertainty.
+  Establish a causal relation through validated event semantics, repeated
+  controlled observations and corroboration before any player-specific
+  assessment. Temporal proximity alone is not attribution.
+- Account for late/out-of-order network data, missed avatar updates,
+  deliberate master-only serialization, round resets, mode changes,
+  player joins/leaves and actor-number reuse. Never represent locally
+  inferred tags as verified successful tag requests.
+- Do **not** automatically report, ban, blame or mark players from these
+  signals. Research should separate an **observed room outcome**, an
+  **attribution hypothesis**, and an **established protocol violation**.
+- Confirm whether `GorillaTagManager.ReportTag(taggedPlayer, taggingPlayer)`
+  runs on ordinary remote observer clients, and whether it represents
+  a proposed or accepted tag. Pixelyth's Harmony patch signature alone
+  does not establish remote observability.
