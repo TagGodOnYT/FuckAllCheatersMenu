@@ -5,6 +5,7 @@ using System.Globalization;
 using BepInEx.Configuration;
 using Photon.Pun;
 using UnityEngine;
+using FuckAllCheatersMenu.Modules;
 
 namespace FuckAllCheatersMenu
 {
@@ -156,6 +157,159 @@ namespace FuckAllCheatersMenu
                 role + " allowance (3 samples; falling excluded; unverified)";
             _pending.Enqueue(new Observation("MOVEMENT_ANOMALY", id, name,
                 reason, 60f, speed, _roomCodeSnapshot, threshold, role));
+        }
+
+        // A room anomaly is evidence of an unexplained infection-state
+        // transition, NOT attribution to any player. No official report is sent.
+        internal void RoomMassTagAnomaly(MassTagEvidence incident)
+        {
+            if (_visualAlerts)
+            {
+                _hud.Show("Possible mass tagging",
+                    incident.SpatiallyUnexplainedCount.ToString(CultureInfo.InvariantCulture) +
+                    " distant infections | Room " + Safe(incident.RoomCode, 24) +
+                    " | UNVERIFIED", false);
+            }
+
+            // Respect the global recording switch. This remains a passive
+            // observation even when the user has file logging disabled.
+            if (!_saveEvidence.Value)
+            {
+                return;
+            }
+
+            try
+            {
+                string id = Guid.NewGuid().ToString("N");
+                var json = new System.Text.StringBuilder(2048);
+                json.Append("{\"schema\":\"facm.roomAnomaly.v1\"");
+                AppendMassTagString(json, "incidentId", id);
+                AppendMassTagString(json, "timestampUtc",
+                    incident.ObservedUtc.ToString("O", CultureInfo.InvariantCulture));
+                AppendMassTagString(json, "kind", "ROOM_MASS_TAG_ANOMALY");
+                AppendMassTagString(json, "roomCode", Safe(incident.RoomCode, 48));
+                AppendMassTagString(json, "attribution", "room_wide_unknown");
+                AppendMassTagString(json, "confidence", "unverified");
+                AppendMassTagString(json, "masterUserId", Safe(incident.MasterUserId, 96));
+                json.Append(",\"masterActorNumber\":");
+                json.Append(incident.MasterActorNumber.ToString(CultureInfo.InvariantCulture));
+                json.Append(",\"previousInfectedCount\":");
+                json.Append(incident.PreviousInfectedCount.ToString(CultureInfo.InvariantCulture));
+                json.Append(",\"newlyInfectedCount\":");
+                json.Append(incident.NewlyInfectedCount.ToString(CultureInfo.InvariantCulture));
+                json.Append(",\"spatiallyUnexplainedCount\":");
+                json.Append(incident.SpatiallyUnexplainedCount.ToString(CultureInfo.InvariantCulture));
+                json.Append(",\"sampleWindowSeconds\":");
+                json.Append(incident.SampleWindowSeconds.ToString("0.###", CultureInfo.InvariantCulture));
+                json.Append(",\"proximityAllowanceMeters\":");
+                json.Append(incident.ContactAllowanceMeters.ToString("0.###", CultureInfo.InvariantCulture));
+                AppendMassTagString(json, "limitations",
+                    "Observer-only infection sets and sampled poses; no known tagger or validated game report. " +
+                    "Network delay, position interpolation, round transitions and game mechanics may explain this.");
+                json.Append(",\"participants\":[");
+
+                for (int i = 0; i < incident.Players.Count; i++)
+                {
+                    MassTagPlayer player = incident.Players[i];
+                    if (i > 0)
+                    {
+                        json.Append(',');
+                    }
+
+                    json.Append("{\"userId\":");
+                    LocalIncidentReports.Quote(json, Safe(player.UserId, 96));
+                    AppendMassTagString(json, "name", Safe(player.PlayerName, 40));
+                    json.Append(",\"actorNumber\":");
+                    json.Append(player.ActorNumber.ToString(CultureInfo.InvariantCulture));
+                    json.Append(",\"infected\":");
+                    json.Append(player.Infected ? "true" : "false");
+                    json.Append(",\"newlyInfected\":");
+                    json.Append(player.NewlyInfected ? "true" : "false");
+                    json.Append(",\"spatiallyUnexplained\":");
+                    json.Append(player.SpatiallyUnexplained ? "true" : "false");
+                    json.Append(",\"observedPosition\":");
+                    AppendMassTagPosition(json, player.HasPosition, player.Position);
+                    json.Append(",\"previousObservedPosition\":");
+                    AppendMassTagPosition(json, player.HasPreviousPosition,
+                        player.PreviousPosition);
+                    json.Append('}');
+                }
+
+                json.Append("],\"sentToGameBackend\":false}");
+                _writer.EnqueueJson(json.ToString() + "\n");
+
+                var readable = new System.Text.StringBuilder(1200);
+                readable.AppendLine("============================================================");
+                readable.AppendLine("[ROOM ANOMALY] POSSIBLE MASS TAGGING | UNVERIFIED");
+                readable.AppendLine("Incident ID  : " + id);
+                readable.AppendLine("Time (UTC)   : " +
+                    incident.ObservedUtc.ToString("O", CultureInfo.InvariantCulture));
+                readable.AppendLine("Room code    : " + Safe(incident.RoomCode, 48));
+                readable.AppendLine("Prior infected: " + incident.PreviousInfectedCount);
+                readable.AppendLine("New infections: " + incident.NewlyInfectedCount);
+                readable.AppendLine("Distant cases : " + incident.SpatiallyUnexplainedCount);
+                readable.AppendLine("Master actor  : " + incident.MasterActorNumber +
+                    " (context only; NOT a suspect)");
+                readable.AppendLine("Participants  :");
+                foreach (MassTagPlayer player in incident.Players)
+                {
+                    readable.Append("  ");
+                    readable.Append(LocalIncidentReports.Human(player.PlayerName, 40));
+                    readable.Append(" | ");
+                    readable.Append(LocalIncidentReports.Human(player.UserId, 96));
+                    readable.Append(" | actor ");
+                    readable.Append(player.ActorNumber);
+                    readable.Append(" | ");
+                    readable.AppendLine(player.SpatiallyUnexplained ? "DISTANT NEW INFECTION" :
+                        player.NewlyInfected ? "new infection" :
+                        player.Infected ? "already infected" : "not infected");
+                }
+
+                readable.AppendLine("Suspected user: UNKNOWN; room-wide observation only");
+                readable.AppendLine("Limitations  : Unverified sampled rig positions; not a tagger ID.");
+                readable.AppendLine("Game report  : NOT SENT");
+                readable.AppendLine("============================================================");
+                readable.AppendLine();
+                _writer.EnqueueReadable(readable.ToString());
+
+                string tsv = incident.ObservedUtc.ToString("O", CultureInfo.InvariantCulture) +
+                    "\tROOM_MASS_TAG_ANOMALY\t\t\t" +
+                    "Unexplained new infections: " +
+                    incident.SpatiallyUnexplainedCount.ToString(CultureInfo.InvariantCulture) +
+                    "\t" + Safe(incident.RoomCode, 48) + "\n";
+                _writer.EnqueueTsv(tsv);
+            }
+            catch (Exception error)
+            {
+                _log("FACM room anomaly evidence unavailable: " + error.Message);
+            }
+        }
+
+        private static void AppendMassTagString(System.Text.StringBuilder builder,
+            string key, string value)
+        {
+            builder.Append(",\"");
+            builder.Append(key);
+            builder.Append("\":");
+            LocalIncidentReports.Quote(builder, value);
+        }
+
+        private static void AppendMassTagPosition(System.Text.StringBuilder builder,
+            bool available, Vector3 position)
+        {
+            if (!available)
+            {
+                builder.Append("null");
+                return;
+            }
+
+            builder.Append('[');
+            builder.Append(position.x.ToString("0.###", CultureInfo.InvariantCulture));
+            builder.Append(',');
+            builder.Append(position.y.ToString("0.###", CultureInfo.InvariantCulture));
+            builder.Append(',');
+            builder.Append(position.z.ToString("0.###", CultureInfo.InvariantCulture));
+            builder.Append(']');
         }
 
         public void Tick(float deltaTime)
