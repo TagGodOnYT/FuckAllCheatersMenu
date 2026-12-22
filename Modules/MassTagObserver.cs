@@ -251,43 +251,13 @@ namespace FuckAllCheatersMenu.Modules
                 }
             }
 
-            // Infection can spread from a previously infected player to a
-            // nearby group within the same sample. Propagate reachability
-            // through that group instead of treating each new infection as
-            // an independent impossible tag.
-            var reachable = new HashSet<string>(_previousInfected);
-            bool changed;
-            do
-            {
-                changed = false;
-                foreach (string id in newlyInfected)
-                {
-                    if (reachable.Contains(id))
-                    {
-                        continue;
-                    }
-
-                    bool nearReachable = false;
-                    foreach (string known in reachable)
-                    {
-                        if (CouldHaveContact(id, known, players))
-                        {
-                            nearReachable = true;
-                            break;
-                        }
-                    }
-
-                    if (nearReachable)
-                    {
-                        reachable.Add(id);
-                        changed = true;
-                    }
-                }
-            }
-            while (changed);
-
-            var unreachable = new HashSet<string>(newlyInfected);
-            unreachable.ExceptWith(reachable);
+            // Preserve same-window cluster spread as a plausible normal
+            // explanation. Only nodes disconnected from every older infected
+            // player remain spatially unexplained.
+            HashSet<string> unreachable = MassTagProximityPolicy.FindUnexplained(
+                _previousInfected,
+                newlyInfected,
+                (first, second) => CouldHaveContact(first, second, players));
             if (unreachable.Count < MinimumUnexplainedInfections)
             {
                 return;
