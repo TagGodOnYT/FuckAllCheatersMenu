@@ -42,6 +42,28 @@ The Harmony postfix on `MonkeAgent.SendReport` observes **method calls on this c
 
 **Rollback:** `72f344eb7b486903d972ca2f43b4f9960d728d91`.
 
+## AC report reason tuning (2026-12-22)
+
+**Local observation policy change:** `SetOwnershipFromMasterClient` report
+reasons were generating frequent false positives in the maintainer's in-game
+reviews. FACM now ignores those reasons in **its own** `AntiCheatMonitor`
+player indicator/count and any derived local review-case creation. Filtering
+occurs after the original `MonkeAgent.SendReport` method returns; it does
+**not** prevent, patch, or alter the game's original reporting, RPC handling,
+ownership changes, or anti-crash defenses. Historical logs and user-written
+case notes are preserved.
+
+`UpdateQuestScore` remains enabled. The maintainer reports that their
+manually checked samples were overwhelmingly positive for suspicious
+behavior (approximately 99%), but that percentage is an **informal field
+observation**, not a statistically validated detector precision estimate or
+an authoritative server verdict. Continue manual case assessment and sample
+legitimate game traffic to measure false positives.
+
+**Code:** [`Modules/AntiCheatMonitor.cs`](../Modules/AntiCheatMonitor.cs).
+**Scope:** future local observations only; existing JSONL and manual
+review history are not retroactively deleted or reclassified.
+
 ## Research: mass infections / Tag All (not implemented)
 
 The studied third-party Pixelyth menu includes multiple Tag All paths: a master-client branch changing the infection list; a regular branch moving a networked rig to targets before requesting tags; and an instant branch sending targeted rig positions to the master client. Source: [Pixelyth Advantages.cs](https://github.com/PixelCattt/Pixelyth-Menu/blob/master/Mods/Advantages.cs). This is **source inspection**, not runtime validation, and does not prove what ordinary observers see.
