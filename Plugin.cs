@@ -57,7 +57,9 @@ namespace FuckAllCheatersMenu
             _modules.AddModule(_playerTargeting);
             _recentRooms = new RecentRooms(Config);
             _modules.AddModule(_recentRooms);
-            _modules.AddModule(new MassTagObserver());
+            var massTagObserver = new MassTagObserver();
+            massTagObserver.OnRoomAnomaly = incident => _safety?.RoomMassTagAnomaly(incident);
+            _modules.AddModule(massTagObserver);
             CreateMenu();
             // The hang watchdog instruments every RPC it observes and takes
             // synchronization locks on those hot paths. It's diagnostic,
