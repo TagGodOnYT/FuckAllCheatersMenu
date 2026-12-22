@@ -1,0 +1,81 @@
+# VR menu, player selection, and input
+
+> A consolidated guide for FACM's wrist menu, local Profile/Report Guns, notifications, and note entry. **Later checkpoints take precedence over older aiming and mounting designs.** This documentation is based on repository source and needs verification in headset.
+
+[Documentation index](INDEX.md) · [Full roadmap / exact rollback commits](ROADMAP.md) · [Reporting and case workflow](REPORTING.md)
+
+## Implementation map
+
+| Feature | C# source |
+| --- | --- |
+| Wrist menu, cases, keyboard, side panel and physical controls | [`WristMenu.cs`](../WristMenu.cs) |
+| Physical button interaction | [`Menu/PhysicalButton.cs`](../Menu/PhysicalButton.cs), [`Menu/MenuEntry.cs`](../Menu/MenuEntry.cs) |
+| Profile/Report Gun ray, target lock and beam | [`Core/PlayerTargeting.cs`](../Core/PlayerTargeting.cs) |
+| Nameplates, outlines and local notification UI | [`Menu/PlayerNameplate.cs`](../Menu/PlayerNameplate.cs), [`Menu/FlaggedPlayerOutline.cs`](../Menu/FlaggedPlayerOutline.cs), [`Menu/VrSafetyNotifications.cs`](../Menu/VrSafetyNotifications.cs) |
+| Controller/menu opening and settings | [`Core/MenuOpenInput.cs`](../Core/MenuOpenInput.cs), [`Modules/LocalMenuSettings.cs`](../Modules/LocalMenuSettings.cs) |
+
+## Current wrist anchoring (v0.8.23–v0.8.25)
+
+The old configurable `[WristMount]` position fields are ignored. v0.8.23 initially hardcoded a local mount of `(0.125, 0.055, -0.165)` with no additional rotation relative to the existing menu alignment. **That was then superseded by v0.8.25's bottom-edge wrist anchoring.**
+
+The latest documented design places the **bottom** of the 0.459 m tall frame at a hand-local anchor approximately **0.026 m toward the wrist surface, 0.045 m toward the forearm, and 0 vertically**. The menu center derives from the bottom anchor and its current panel rotation:
+
+```text
+centerLocal = wristBottom + (panelRotation * Vector3.up * (0.459f / 2f))
+```
+
+The same root holds the side panels and button geometry. Test the actual current wrist Transform orientation on Oculus and SteamVR before calling this reliable; these are source-level checkpoints.
+
+- Initial hardcoded-mount rollback: `3998b1cca7d824eddde813135af07dcff4b23755`.
+- Bottom-edge anchor rollback: `86148a9fcc27b9b25a06d826b55c9b917318601c`.
+
+## Scale-aware menu geometry (v0.8.24)
+
+The current game-reported player scale is read from `GorillaLocomotion.GTPlayer.Instance.scale` (affected by native scale and scale multipliers). Menu/world size, anchor offset, fingertip extension and touch tolerance remain proportional to that scale.
+
+- Wrist world scale estimate: `abs(wrist.lossyScale.x)`.
+- Menu local scale proportional to `playerScale / handWorldScale`.
+- Ignore invalid scale values and clamp to safe bounds around **0.02–5.0**.
+- Compute this when the wrist menu is open; no new disk IO or reflection scanning each frame.
+- Source state before player-scale update: `12bc06e6ede054e622cfccc911a0803e01ab1165`.
+
+Test smallest/normal/restored scale, wrist switch, side-panel X, and fingertip touch offsets.
+
+## Local Profile Gun and Report Gun
+
+Both use the **hand opposite the wrist menu**, an explicit trigger action and a visible remote player target. Profile Gun shows locally known nickname, user ID, actor number, room/population, distance and cached stats (possibly stale) on a wrist-adjacent panel. Report Gun creates a prefilled local `MANUAL_SELECTION` incident draft, **not a Gorilla Tag backend report**.
+
+An explicit trigger press performs the bounded rig target scan, using head alignment, approximate **45 m** maximum range and static-scene occlusion testing. No remote network calls are required. Only one selection tool is active at once.
+
+The side panel can be closed with a small physical **X**, which uses the existing fingertip touch and cooldown logic. It closes only the panel, not the wrist menu (v0.8.20). Rollback: `dd8bb5bdf634b6033dd93517a27afa9dcca439c5`.
+
+## Beam evolution: historical vs current behavior
+
+**Do not use old versions as the current aiming specification:**
+
+| Checkpoint | Behavior at that checkpoint | Current status |
+| --- | --- | --- |
+| v0.8.15 Targeting Beam | A local blue/cyan Profile or yellow Report beam used controller forward, updating around 20 Hz. | Historical origin/direction description; colors, local-only design and bounded updates remain relevant. |
+| v0.8.17 Finger Gun | Both origin and direction used index finger bones; visual aim and selection shared a finger ray. | **Superseded**: squeezing the trigger curls the finger and could swing the ray. |
+| v0.8.26 Aim Stability | Beam origin stays at the opposite hand's distal fingertip, with a small forward fallback if the bone is absent; **direction uses stable `hand.forward`** instead of animated finger bones. Pressing trigger locks the beam to selected remote rig's head until release/disable/leave. | Current documented aiming behavior. |
+| v0.8.27 Gun Lock Smoothing | Once locked, beam endpoint follows the target **each render frame**. Without a lock, ray/orb still update at ~20 Hz. | Current documented smoothing behavior. |
+
+The endpoint orb marks aim while idle; selected-player target lock is local and does not modify another player's state, tag them, call game RPCs or send reports. Materials/beam/orb are cleaned up on unload. Reference patterns studied include Sunny Dee's GunLib, ii's Stupid Template, and RIFTIX; FACM's local tool is independently implemented.
+
+Checkpoints: v0.8.17 prior `d449413547388184b6d279395a9045eba32f7ef5`; v0.8.26 prior `c19d0ca6c881e9b1c99c0162a046917e133a3e4d`; v0.8.27 prior `d23c6ae5dc8c91fb030c4ec4b72d9cc8a9d2d4e0`.
+
+## Review note keyboard
+
+**Current implementation (known UX issue):** `WristMenu.OpenReviewKeyboard()` builds A–Z, 0–9, Space, Delete, Clear and Done as a *paginated menu list*, typically seven character buttons per page, with **140-character** notes. The side panel previews the current note. Desktop `Input.inputString` is an optional fallback while the note editor is open; otherwise it isn't polled.
+
+**Planned replacement:** A dedicated floating, readable QWERTY layout, touch/haptic feedback with the opposite hand, Shift, numbers/symbols, space/backspace, safe Clear, Cancel and Done, full note preview/character count and robust draft persistence. Preserve desktop typing support and scale awareness. **Not yet coded.** See [case recovery and UX goals](ROADMAP.md).
+
+## Input performance / SteamVR investigation (v0.8.5)
+
+An optional native SteamVR joystick-click fallback previously performed an expensive reflection scan roughly every two seconds. This correlated with a two-second VR hitch. Native SteamVR input was then defaulted **off**, enabled by `Settings > Native SteamVR Input` or `[Input] EnableNativeSteamVRInput = true`. When enabled, the code attempts explicit type resolution and limits missing-action retries (at most two, separated by 30 s), rather than unbounded assembly enumeration. Unity XR, Gorilla Tag poller, grip+trigger, hold Y/B and F8 remain available.
+
+**Caveat:** This was a source-level performance hypothesis until the actual build was profiled in VR. It does not establish that the symptom's cause was confirmed.
+
+## Runtime verification
+
+Test Oculus PC/Air Link and SteamVR input where possible, left/right wrist mounting, scale transitions, physical button targeting, fingertip visual origin, stable hand.forward on trigger press, lock to moving rigs, release/unload cleanup, side-panel X reachability, notifications, note keyboard focus and existing BepInEx logs. Do not claim current-build compatibility from code inspection alone.
