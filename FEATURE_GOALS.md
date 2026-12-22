@@ -130,3 +130,36 @@ gun libraries for local pointer stability and target locking:
 `sunny-dee-71/Sunny_Dee-s-Gtag-GunLib`,
 `AltAchiever1/II-s-Stupid-Template`, and
 `OMalley1112/RIFTIX-Menu`.
+
+## Planned (not implemented): staff-arrival / rapid-departure correlation
+
+Research whether a player disappears from the Photon room shortly after a
+**positively identified** moderator joins, while the departing player was last
+observed away from normal room-exit controls or map transition zones.
+
+- Observe Photon room joins and leaves, and cache actor/user mapping, recent
+  rig positions, position timestamps, room/game mode, and the join/leave times.
+  A departing rig may already be destroyed when the departure callback fires.
+- Verify moderator identification independently. Cosmetic IDs alone are not
+  authenticated staff identity, and a rig/cosmetic may load after the join event.
+- Establish the actual legal exit mechanisms per map/build first. Players can
+  leave away from GorillaComputer (map transitions, exiting the application,
+  connection loss, game or headset interruption, custom-map watch exits).
+  "Not near the computer" is **not** proof of anti-moderator behavior.
+- Initially log only short-window coincidence as an **unverified observation**.
+  Consider a local review candidate only with repeated, corroborated patterns;
+  never automatically report, label someone a cheater, or punish a player.
+- Test with controlled legitimate departures, staff arrivals, network lag,
+  map changes, private/public rooms, and disappearing/missing VRRigs.
+- Do not ship a proximity-based flag until false-positive behavior is measured.
+
+## Planned (not implemented): simplify case review decisions
+
+- Remove the redundant top-level **"Confirm (manual)"** button from the
+  case detail menu. This is a distinct choice, not the existing confirmation
+  prompts.
+- Keep **"Report Locally"** and **"Dismiss"**, each with its own existing
+  **Yes / No (Return)** confirmation or cancellation step.
+- Preserve review notes, details, list refresh, local report bookkeeping,
+  and the distinction between manual decisions and actual game reports.
+- No automatic game report or change to evidence classification.
