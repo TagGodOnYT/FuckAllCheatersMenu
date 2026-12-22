@@ -256,3 +256,52 @@ current Gorilla Tag game assemblies or in a controlled lobby.**
   runs on ordinary remote observer clients, and whether it represents
   a proposed or accepted tag. Pixelyth's Harmony patch signature alone
   does not establish remote observability.
+
+
+## Planned (not implemented): FPV replay clips for incident evidence
+
+**Goal:** Add optional first-person-view (FPV) video clips to supplement
+locally recorded incidents and manual review notes. Footage is contextual
+evidence, **not** automatic proof that a player cheated, and must not alter
+gameplay or other players' clients.
+
+**Phase 1: OBS integration, not an in-plugin video encoder**
+- Let the user opt in to an existing OBS Studio Replay Buffer and capture
+  their chosen Gorilla Tag/VR mirror POV. Choose the appropriate eye/mirror
+  source in OBS and verify that overlays, hands, usernames and UI are visible
+  as intended. Never imply FACM can capture an unseen remote player's POV.
+- On user action (e.g., **Save Evidence Clip**) or an explicitly enabled,
+  rate-limited anomaly trigger, request `SaveReplayBuffer` via a
+  **localhost-only authenticated** obs-websocket connection. OBS needs to
+  be running with its replay buffer active; show a friendly unavailable
+  state and leave the game unaffected if not.
+- Use OBS's `ReplayBufferSaved` event (savedReplayPath) to obtain the
+  actual saved path; do not invent filenames or assume a save succeeded.
+  Keep websocket handling, retries and metadata IO off critical Unity
+  rendering/network callbacks.
+- Link clip to a case or room-wide anomaly with a stable incident ID,
+  UTC event time and capture time, room (if known), related user IDs,
+  time-offset window, observed detector evidence, and an explicit
+  attribution status such as `unverified` / `possible_lead`.
+  Preserve the original JSONL incident; append a linked clip reference.
+- Default to **manual clipping**. Automatic clipping is a later optional
+  feature requiring debouncing, per-room cooldowns, bounded disk/RAM
+  resource use and repeated-event deduplication.
+- Keep everything **local-only** with no cloud upload, no in-game backend
+  reports, and no remote webhook. Explain that clips can contain
+  bystanders' voice chat, usernames and private room codes, and offer
+  local retention limits and deletion.
+- Never enable microphone/system-audio capture silently. Make audio
+  opt-in and separate from the video setting, and allow the user to
+  configure clip duration/resolution in OBS.
+- Verify Oculus/Air Link and SteamVR mirror selection, evidence sync,
+  OBS-unavailable handling, correct incident association, privacy,
+  GPU encoder load, VR frametime and disk usage.
+
+**Potential future Phase 2:** a native local capture pipeline only if OBS
+integration is insufficient and benchmarks show acceptable latency and VR
+headroom. Avoid CPU video encoding or synchronous screenshot/texture reads
+in Unity frame/network hooks.
+
+Reference: [OBS WebSocket v5 protocol](https://github.com/obsproject/obs-websocket/blob/master/docs/generated/protocol.md)
+(`SaveReplayBuffer`, `ReplayBufferSaved`, `GetLastReplayBufferReplay`).
