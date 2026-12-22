@@ -1,3 +1,5 @@
+<!-- Canonical recent rooms and quick-join guide. Source: ../Core/RecentRooms.cs -->
+
 # Recent Rooms, phase 1 (v0.8.11)
 
 FACM remembers up to 20 rooms the local player **actually joined**, persisted in the BepInEx config under `[RecentRooms] Visited`. HOME > Recent Rooms shows the codes in newest-first order, with **live** count only for the room you are *currently* in and **last observed** count otherwise. It never enumerates private rooms or fabricates occupancy.
