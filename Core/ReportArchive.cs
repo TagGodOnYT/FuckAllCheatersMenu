@@ -77,7 +77,7 @@ namespace FuckAllCheatersMenu
             // Local date/hour make the archive easy to browse in Explorer;
             // the full local offset and UTC timestamp remain in Info.json.
             DateTimeOffset local = DateTimeOffset.Parse(report.TimestampLocal,
-                CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+                CultureInfo.InvariantCulture, DateTimeStyles.None);
             string day = local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             string hour = local.ToString("HH", CultureInfo.InvariantCulture);
             string userFolder = SafeSegment(report.UserId, 64, "UNKNOWN");
