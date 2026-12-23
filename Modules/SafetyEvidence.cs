@@ -76,12 +76,12 @@ namespace FuckAllCheatersMenu
         }
 
         public SafetyEvidence(VrSafetyNotifications hud, Action<string> log, string path,
-            string reportPath, ConfigEntry<bool> saveEvidence)
+            string reportPath, string archiveRoot, ConfigEntry<bool> saveEvidence)
         {
             _hud = hud;
             _log = log;
             _saveEvidence = saveEvidence;
-            _writer = new IncidentFileWriter(path, reportPath);
+            _writer = new IncidentFileWriter(path, reportPath, archiveRoot);
             _reviews = new IncidentReviewQueue(_writer);
             _reports = new LocalIncidentReports(_writer)
             {
