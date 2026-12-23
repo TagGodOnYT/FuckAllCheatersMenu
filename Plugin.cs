@@ -22,6 +22,7 @@ namespace FuckAllCheatersMenu
         private PlayerTargeting? _playerTargeting;
         private LocalUserReports? _localUserReports;
         private RecentRooms? _recentRooms;
+        private DisconnectObserver? _disconnectObserver;
 
         private void Awake()
         {
@@ -60,6 +61,10 @@ namespace FuckAllCheatersMenu
             var massTagObserver = new MassTagObserver();
             massTagObserver.OnRoomAnomaly = incident => _safety?.RoomMassTagAnomaly(incident);
             _modules.AddModule(massTagObserver);
+            _disconnectObserver = new DisconnectObserver(message => Logger.LogInfo(message));
+            _disconnectObserver.OnDeparture = eventSnapshot =>
+                _safety?.RemotePlayerDeparted(eventSnapshot);
+            _modules.AddModule(_disconnectObserver);
             CreateMenu();
             // The hang watchdog instruments every RPC it observes and takes
             // synchronization locks on those hot paths. It's diagnostic,
@@ -110,6 +115,8 @@ namespace FuckAllCheatersMenu
             _recentRooms?.Dispose();
             _recentRooms = null;
             _reportMonitor?.Dispose();
+            _disconnectObserver?.Dispose();
+            _disconnectObserver = null;
             _antiCrash?.Dispose();
             _safety?.Dispose();
             _safety = null;
