@@ -23,6 +23,7 @@ namespace FuckAllCheatersMenu
         private LocalUserReports? _localUserReports;
         private RecentRooms? _recentRooms;
         private DisconnectObserver? _disconnectObserver;
+        private ObsReplayCapture? _obsCapture;
 
         private void Awake()
         {
@@ -47,6 +48,16 @@ namespace FuckAllCheatersMenu
             _localUserReports = new LocalUserReports(Config);
             _safety!.Reviews.OnUserReported = id => _localUserReports.Mark(id);
             _modules.AddModule(_localUserReports);
+            // OBS runs only when a user confirms a local report or a
+            // detector observation. All WebSocket and video IO is off-thread.
+            _obsCapture = new ObsReplayCapture(Config,
+                Path.Combine(Paths.GameRootPath, "Reports"), _alerts,
+                result => _safety?.QueueClipUpdate(result),
+                message => Logger.LogInfo(message));
+            _safety.OnReportArchived = report => _obsCapture?.QueueReport(report);
+            _safety.OnClipUpdated = (result, success, error) =>
+                _obsCapture?.ArchiveCompleted(result, success, error);
+            _modules.AddModule(_obsCapture);
             _reportMonitor = new AntiCheatMonitor(message => Logger.LogInfo(message));
             _reportMonitor.OnAntiCheatSignal = (id, name, reason, count, totalCount, reasonSpecific) =>
                 _safety?.AntiCheatSignal(id, name, reason, count, totalCount, reasonSpecific);
@@ -126,6 +137,15 @@ namespace FuckAllCheatersMenu
             _disconnectObserver?.Dispose();
             _disconnectObserver = null;
             _antiCrash?.Dispose();
+            // Clip worker may still be copying; prevent new captures while
+            // the writer is draining its last archived reports.
+            if (_safety != null)
+            {
+                _safety.OnReportArchived = null;
+                _safety.OnClipUpdated = null;
+            }
+            _obsCapture?.Dispose();
+            _obsCapture = null;
             _safety?.Dispose();
             _safety = null;
             _alerts = null;
