@@ -5,9 +5,13 @@ cooldown**. The QWERTY note keyboard uses a separate **0.20-second
 cooldown**, so typing remains practical. Pressing a button disarms input
 until the pointer has been completely clear of all buttons for 0.10
 seconds (0.04 seconds for the keyboard). A tracking-loss frame does not
-count as a release. Opening and navigating pages also clears the
-finger-release latch; a fingertip hovering over a newly rebound button
-cannot immediately activate it.
+count as a release. Opening and navigating pages now sets a **hard page-transition
+input lock**. The lock stays active regardless of the normal cooldown
+until the fingertip leaves *every* physical button hitbox, including
+currently unbound keys, continuously for **150ms**. A missing tracking
+sample cannot unlock the page. The first frame that unlocks also does
+not activate anything, so holding a finger on a button while its action
+changes cannot trigger the new page.
 
 The one-second **DEL / HOLD** long-press erase still works independently,
 with a separate haptic pulse. The cooldown and input debounce are
