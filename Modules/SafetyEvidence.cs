@@ -112,7 +112,7 @@ namespace FuckAllCheatersMenu
                     ? "Local TSV + JSON reports ON" : "Local incident file logging OFF";
             }, () => _saveEvidence.Value));
 
-            manager.Register("Safety", new MenuEntry("Report File Status", () =>
+            manager.Register("Diagnostics", new MenuEntry("Report File Status", () =>
             {
                 manager.Status = (_saveEvidence.Value ? "Logging ON | " : "Logging OFF | ") +
                     _reports.WrittenCount + " JSON reports written";
