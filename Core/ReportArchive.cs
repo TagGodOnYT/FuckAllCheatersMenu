@@ -10,7 +10,8 @@ using System.Text;
 namespace FuckAllCheatersMenu
 {
     // All methods touching disk are called by IncidentFileWriter's background
-    // thread, never Unity's LateUpdate. This stores explicit LOCAL reports only.
+    // thread, never Unity's LateUpdate. This stores explicit local reports
+    // and reviewed/confirmed detector observations, not raw detector hits.
     internal sealed class ReportArchive
     {
         private const string IndexSchema = "facm.reportIndex.v1";
@@ -60,6 +61,7 @@ namespace FuckAllCheatersMenu
             [DataMember(Name = "timestampUtc")] public string TimestampUtc = "";
             [DataMember(Name = "roomCode")] public string RoomCode = "";
             [DataMember(Name = "reason")] public string Reason = "";
+            [DataMember(Name = "decision")] public string Decision = "";
             [DataMember(Name = "directory")] public string Directory = "";
             [DataMember(Name = "clipStatus")] public string ClipStatus = "";
         }
@@ -172,6 +174,7 @@ namespace FuckAllCheatersMenu
                 TimestampUtc = report.TimestampUtc,
                 RoomCode = report.RoomCode,
                 Reason = report.Reason,
+                Decision = report.Decision,
                 Directory = report.RelativeDirectory,
                 ClipStatus = report.ClipStatus
             };
@@ -278,14 +281,16 @@ namespace FuckAllCheatersMenu
         private static string BuildReadable(Report report)
         {
             var text = new StringBuilder(1100);
-            text.AppendLine("FACM | LOCAL PLAYER REPORT");
+            text.AppendLine(report.Decision == "confirmed_by_user"
+                ? "FACM | USER-CONFIRMED DETECTOR OBSERVATION"
+                : "FACM | LOCAL PLAYER REPORT");
             text.AppendLine("============================================================");
             text.AppendLine("Player        : " + LocalIncidentReports.Human(report.PlayerName, 40));
             text.AppendLine("Player ID     : " + LocalIncidentReports.Human(report.UserId, 96));
             text.AppendLine("Room          : " + LocalIncidentReports.Human(report.RoomCode, 48));
             text.AppendLine("Report ID     : " + report.ReportId);
-            text.AppendLine("Reported local: " + report.TimestampLocal);
-            text.AppendLine("Reported UTC  : " + report.TimestampUtc);
+            text.AppendLine("Reviewed local: " + report.TimestampLocal);
+            text.AppendLine("Reviewed UTC  : " + report.TimestampUtc);
             text.AppendLine("Detected UTC  : " + report.DetectedUtc);
             text.AppendLine("Case type     : " + LocalIncidentReports.Human(report.Kind, 48));
             text.AppendLine("Reason        : " + LocalIncidentReports.Human(report.Reason, 180));
@@ -296,7 +301,9 @@ namespace FuckAllCheatersMenu
                     report.PeakSpeed.Value.ToString("0.###", CultureInfo.InvariantCulture) +
                     " m/s");
             }
-            text.AppendLine("Decision      : REPORTED LOCALLY (manual user assessment)");
+            text.AppendLine("Decision      : " + (report.Decision == "confirmed_by_user"
+                ? "CONFIRMED BY USER (NOT independent verification)"
+                : "REPORTED LOCALLY (manual user assessment)"));
             text.AppendLine("Cheating proof: NOT ESTABLISHED by this record");
             text.AppendLine("Game report   : NOT SENT");
             text.AppendLine("Video         : NOT CAPTURED");

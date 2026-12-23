@@ -146,14 +146,16 @@ namespace FuckAllCheatersMenu
             readable.AppendLine();
             _writer.EnqueueReadable(readable.ToString());
 
-            if (reportLocally)
+            if (reportLocally || (confirmed && item.Kind != "MANUAL_SELECTION"))
             {
-                // The explicit, user-confirmed report is archived in its own
-                // directory. Detector observations and dismissals remain in
-                // the legacy audit stream and do not create report folders.
+                // Both explicit local reports and user-confirmed detector
+                // observations use the same archive. Never archive unreviewed
+                // detector hits as confirmed findings or mark a confirmed
+                // observation as already reported to the game.
                 _writer.EnqueueManualReport(new ReportArchive.Report
                 {
                     ReportId = reviewId,
+                    Decision = reportLocally ? "reported_locally" : "confirmed_by_user",
                     TimestampUtc = timestamp.ToString("O", CultureInfo.InvariantCulture),
                     TimestampLocal = localTimestamp.ToString("O", CultureInfo.InvariantCulture),
                     DetectedUtc = item.DetectedAt.ToString("O", CultureInfo.InvariantCulture),
@@ -168,7 +170,10 @@ namespace FuckAllCheatersMenu
                         !float.IsInfinity(item.PeakSpeed.Value)
                         ? item.PeakSpeed : null
                 });
-                OnUserReported?.Invoke(item.UserId);
+                if (reportLocally)
+                {
+                    OnUserReported?.Invoke(item.UserId);
+                }
             }
             return true;
         }

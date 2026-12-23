@@ -21,11 +21,13 @@
 
 A `MOVEMENT_ANOMALY`, `ANTICHEAT_SIGNAL` or manual gun selection can offer a **review candidate**, which is not a cheating verdict. `HOME > Incident Review` displays up to **24** pending candidates, deduplicated per player ID and kind for the running session.
 
-The case detail page has **Type Review Note**, **Report Locally**, and **Dismiss**. The latter two require independent **YES / NO** confirmation.
+The case detail page has **Type Review Note**, **Report Locally**, and **Dismiss**. Detector-generated cases (but not manual Report Gun selections) additionally have **Confirm Detection**. Decisions use independent **YES / NO** confirmation.
 
-- **Report Locally** saves an immutable `reported_locally` review event, applies a local-only marker, and queues a new dedicated report folder under the Gorilla Tag root.
-- **Dismiss** saves `dismissed_by_user` in the existing review audit log but does not create a per-player report folder.
-- Both leave `officialGameReportSent` as `false`. Neither action independently proves cheating.
+- **Confirm Detection** saves `confirmed_by_user`, and queues a dedicated report folder. It records a **user's reviewed assessment**, not an independent or backend-verified cheating verdict. It does **not** apply the local reported-player mark.
+- **Report Locally** saves `reported_locally`, queues the same type of report folder, and applies the existing local-only reported-player marker.
+- **Dismiss** saves `dismissed_by_user` in the existing review audit log, without creating a dedicated folder.
+- Unconfirmed automatic detections remain in the existing observation logs, not the dedicated archive.
+- All decisions keep `officialGameReportSent` at `false`.
 
 **Case history recovery (planned):** Provide a reviewable history of previously manually confirmed records with preserved notes and identifiers; allow an explicitly confirmed **Mark Reported Locally** amendment. Append a linked audit event using the existing `reviewId`, rather than rewriting, deleting or double-counting the original JSONL. Read existing files and their `.previous` rotation when present; do not promise full history if old files are gone.
 
@@ -35,10 +37,11 @@ The case detail page has **Type Review Note**, **Report Locally**, and **Dismiss
 
 ## Dedicated Reports folder (source implementation, December 23, 2026)
 
-Each explicit **Report Locally** confirmation creates a unique folder under
+Each explicit **Report Locally** or **Confirm Detection** decision creates a unique folder under
 `<Gorilla Tag game root>/Reports` using **local** calendar date and 24-hour
-hour (`YYYY-MM-DD/HH`). `Index.json` lists every reported user ID, report
-ID, room code, reason, UTC timestamp, and a path relative to `Reports`.
+hour (`YYYY-MM-DD/HH`). `Index.json` lists every archived user ID, report
+ID, room code, reason, **decision** (`reported_locally` or
+`confirmed_by_user`), UTC timestamp, and a path relative to `Reports`.
 Each folder contains `Info.txt` (quick human review) and `Info.json`
 (original identifiers, user note, detection time, decision, local timestamp
 with time-zone offset and UTC timestamp). The extra case folder means multiple
@@ -59,13 +62,13 @@ Gorilla Tag/
 ```
 
 The archive shares the existing background writer but uses its own
-non-dropping queue for **explicit manual reports**. All disk access, archive
+non-dropping queue for **explicit manual reports and user-confirmed detections**. All disk access, archive
 creation, and atomic `Index.json` replacement occur off Unity's render
 thread. The index can be reconstructed from per-report `Info.json` files
 if missing or malformed. Old `BepInEx/FACM-Reports.*` files are **not moved,
-deleted or imported**. Ordinary detector observations and dismissals do not
-create user folders. Manual report folders are created independently of the
-Save Local Evidence toggle.
+deleted or imported**. Ordinary unconfirmed detector observations and dismissals do not
+create user folders. Report and confirmed-detection folders are created
+independently of the Save Local Evidence toggle.
 
 **Video status:** Each `Info.json` reserves a suggested filename in the form
 `USERID_YYYYMMDD_HHMMSS_note` and says `clipStatus: not_captured` and
@@ -79,8 +82,8 @@ rename an MP4 to MKV or move the source out of Medal's library.
 
 | Local file | Purpose |
 | --- | --- |
-| `Reports/Index.json` (game root) | JSON index of explicitly reported users, their report IDs, and relative folder locations |
-| `Reports/YYYY-MM-DD/HH/UserID/HHmmssfff_ReportID/Info.txt` | Human-readable individual local report |
+| `Reports/Index.json` (game root) | JSON index of reported users and user-confirmed detections, their decisions, report IDs, and relative folder locations |
+| `Reports/YYYY-MM-DD/HH/UserID/HHmmssfff_ReportID/Info.txt` | Human-readable individual local report or confirmed-detection assessment |
 | `Reports/YYYY-MM-DD/HH/UserID/HHmmssfff_ReportID/Info.json` | Machine-readable individual local report (`facm.localReport.v1`) |
 | `BepInEx/FACM-Reports.jsonl` | Existing line-delimited observations and manual review audit events (`facm.manualReview.v1`) |
 | `BepInEx/FACM-Reports.txt` | Readable companion blocks including **MANUAL REVIEW**, timestamps, player, user ID, room, reason, note and decision |
