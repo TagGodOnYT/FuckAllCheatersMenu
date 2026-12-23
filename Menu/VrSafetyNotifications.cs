@@ -12,6 +12,7 @@ namespace FuckAllCheatersMenu
     {
         private const int VisibleCards = 3;
         private const float CardLifetime = 6.2f;
+        private float _forceShowUntil;
         // Camera-local meters. Keep alerts at a comfortable focal distance,
         // in the center-left reading area instead of the lower-left periphery.
         private static readonly Vector3 HudOffset = new Vector3(-0.25f, 0.015f, 1.20f);
@@ -106,9 +107,23 @@ namespace FuckAllCheatersMenu
             _waiting.Enqueue(new Notice(Truncate(title, 46), Truncate(detail, 105), danger));
         }
 
+        // Report clip completion is an explicit user-requested action.
+        // Surface its result even if passive safety-alert notifications
+        // have been disabled in the wrist menu.
+        internal void ShowCritical(string title, string detail, bool danger)
+        {
+            _forceShowUntil = Time.unscaledTime + CardLifetime + 0.5f;
+            if (_waiting.Count >= 12)
+            {
+                _waiting.Dequeue();
+            }
+
+            Show(title, detail, danger);
+        }
+
         public void Tick(float dt, bool enabled)
         {
-            if (!enabled)
+            if (!enabled && Time.unscaledTime >= _forceShowUntil)
             {
                 if (_root != null)
                 {
