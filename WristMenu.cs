@@ -71,6 +71,8 @@ namespace FuckAllCheatersMenu
         private readonly LocalUserReports _localReports;
         private PlayerTargeting.SelectedPlayer? _activeProfile;
         private float _nextProfileRefresh;
+        private float _nextReviewRefresh;
+        private bool _reviewSnapshotFrozen;
         private MenuEntry[]? _specialEntries;
         private string _specialName = "";
         private IncidentReviewQueue.Case? _reviewCase;
@@ -329,6 +331,12 @@ namespace FuckAllCheatersMenu
             {
                 RefreshLiveProfile();
             }
+            if (_specialName == "REVIEW" && _reviewCase != null &&
+                !_reviewSnapshotFrozen && _sidePanel.activeSelf &&
+                Time.unscaledTime >= _nextReviewRefresh)
+            {
+                RefreshLiveReview();
+            }
 
             string status = _specialName == "KEYBOARD" ?
                 "NOTE: " + Clip(_reviewNote, 27) :
@@ -576,7 +584,6 @@ namespace FuckAllCheatersMenu
 
             entries.Add(new MenuEntry("Incident Review", OpenReviewList));
             entries.Add(new MenuEntry("Recent Rooms", OpenRecentRooms));
-            entries.Add(new MenuEntry("Hide Side Panel", HideSidePanel));
             entries.Add(new MenuEntry("Close Menu", CloseMenu));
             _homeEntries = entries.ToArray();
         }
@@ -932,32 +939,123 @@ namespace FuckAllCheatersMenu
             }
 
             _reviewCase = item;
-            ShowSidePanel("REVIEW #" + item.Number + "\n\n" +
-                item.Player + "\nID: " + item.UserId +
-                "\nRoom: " + item.RoomCode + "\n\n" +
-                item.Kind + "\n" + item.Reason +
-                "\n\nNote: " + (_reviewNote.Length == 0 ? "(empty)" : _reviewNote));
+            _reviewSnapshotFrozen = false;
+            _nextReviewRefresh = 0f;
+            ShowSidePanel("REVIEW #" + item.Number + " [LAST SEEN]\n" +
+                "ID: " + item.UserId + "\n" +
+                "Player: " + item.Player + "\n" +
+                "Room: " + item.RoomCode + "\n\n" +
+                "CASE\n" + Clip(item.Kind, 30) + "\n" +
+                Clip(item.Reason, 115) + "\n\n" +
+                "NOTE: " + (_reviewNote.Length == 0 ? "(empty)" : _reviewNote));
+            _sideText.fontSize = 12;
+            _sideText.resizeTextForBestFit = false;
+            _sideText.lineSpacing = 1.08f;
+            RefreshLiveReview();
             var entries = new List<MenuEntry>
             {
                 new MenuEntry("Type Review Note", OpenReviewKeyboard),
-                new MenuEntry("Confirm (manual)", () => OpenReviewDecision(true)),
                 new MenuEntry("Report Locally", () => OpenReviewDecision(true, true)),
                 new MenuEntry("Dismiss", () => OpenReviewDecision(false)),
-                new MenuEntry("View Case Details", () =>
-                {
-                    _modules.Status = Clip(item.Kind + " " + item.Reason, 100);
-                }),
-                new MenuEntry("View Player ID", () =>
-                {
-                    _modules.Status = item.UserId;
-                }),
-                new MenuEntry("View Room Code", () =>
-                {
-                    _modules.Status = string.IsNullOrEmpty(item.RoomCode) ? "Unknown room" : item.RoomCode;
-                }),
                 new MenuEntry("Return to Queue", OpenReviewList)
             };
             OpenSpecial("REVIEW", entries);
+        }
+
+        private void RefreshLiveReview()
+        {
+            _nextReviewRefresh = Time.unscaledTime + ProfileRefreshInterval;
+            IncidentReviewQueue.Case? item = _reviewCase;
+            if (item == null || !_reviews.Contains(item))
+            {
+                return;
+            }
+
+            bool sameRoom = PhotonNetwork.InRoom &&
+                PhotonNetwork.CurrentRoom != null &&
+                PhotonNetwork.CurrentRoom.Name == item.RoomCode;
+
+            Photon.Realtime.Player? target = null;
+            if (sameRoom)
+            {
+                foreach (var member in PhotonNetwork.PlayerList)
+                {
+                    if (member != null && member.UserId == item.UserId)
+                    {
+                        target = member;
+                        break;
+                    }
+                }
+            }
+
+            if (target == null)
+            {
+                // Preserve last complete case and metrics snapshot on departure.
+                _sideText.text = _sideText.text.Replace("[LIVE]", "[LAST SEEN]");
+                _profileStatusText.text = sameRoom ? "PLAYER LEFT" : "ROOM LEFT";
+                _profileStatusText.gameObject.SetActive(true);
+                _reviewSnapshotFrozen = true;
+                return;
+            }
+
+            int ping = -1;
+            int fps = -1;
+            float distance = -1f;
+            if (VRRigCache.Instance != null)
+            {
+                foreach (RigContainer container in VRRigCache.ActiveRigContainers)
+                {
+                    VRRig rig = container?.Rig;
+                    if (rig == null || !container.Initialized ||
+                        rig.Creator == null || rig.Creator.UserId != item.UserId)
+                    {
+                        continue;
+                    }
+
+                    ping = container.PlayerStats.Ping;
+                    fps = container.PlayerStats.FPS;
+                    Camera? camera = Camera.main;
+                    if (camera != null && rig.headMesh != null)
+                    {
+                        distance = Vector3.Distance(camera.transform.position,
+                            rig.headMesh.transform.position);
+                    }
+                    break;
+                }
+            }
+
+            AntiCheatMonitor.ReportInfo? report = _reportMonitor.GetObservedReport(item.UserId);
+            string last = report?.LatestReason ?? "None";
+            const string prefix = "too many rpc calls! ";
+            if (last.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                last = last.Substring(prefix.Length);
+            }
+
+            string info = "REVIEW #" + item.Number + " [LIVE]\n" +
+                "------------------------\n" +
+                "IDENTITY\n" +
+                Clip(AntiCheatMonitor.Clean(target.NickName ?? item.Player, 32), 31) + "\n" +
+                "ID: " + item.UserId + "\n" +
+                "Room: " + item.RoomCode + "   Actor: " + target.ActorNumber + "\n\n" +
+                "LIVE METRICS\n" +
+                "Players: " + PhotonNetwork.CurrentRoom.PlayerCount + "   Range: " +
+                (distance < 0f ? "N/A" : distance.ToString("F1") + "m") + "\n" +
+                "Ping: " + (ping < 0 ? "N/A" : ping + "ms") +
+                "   FPS: " + (fps < 1 ? "N/A" : fps.ToString()) + "\n\n" +
+                "AC OBSERVATIONS\n" +
+                "Total: " + (report?.Count ?? 0) +
+                "   QuestScore: " + (report?.QuestScoreReports ?? 0) + "\n" +
+                "Latest: " + Clip(last, 25) + "\n\n" +
+                "CASE: " + Clip(item.Kind, 29) + "\n" +
+                Clip(item.Reason, 85) + "\n\n" +
+                "NOTE: " + (_reviewNote.Length == 0 ? "(empty)" : Clip(_reviewNote, 105)) +
+                "\nLocal report: " + (_localReports.IsReported(item.UserId) ? "YES" : "NO");
+
+            if (_sideText.text != info)
+            {
+                _sideText.text = info;
+            }
         }
 
         // The physical keyboard is created once, but only becomes interactive
