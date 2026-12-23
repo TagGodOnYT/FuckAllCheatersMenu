@@ -16,6 +16,7 @@ namespace FuckAllCheatersMenu
         private const float ProfileRefreshInterval = 0.2f;
         private const int ReviewNoteLimit = 140;
         private const float KeyboardCenterX = 425f;
+        private const float KeyboardClearHoldSeconds = 1.0f;
         private readonly GameObject _root;
         private readonly Transform _pointer;
         private readonly Canvas _canvas;
@@ -58,7 +59,8 @@ namespace FuckAllCheatersMenu
         private bool _keyboardOpen;
         private bool _keyboardShift = true;
         private bool _keyboardSymbols;
-        private bool _keyboardClearArmed;
+        private float _keyboardClearHoldStart = -1f;
+        private bool _keyboardClearHoldTriggered;
         private int _keyboardPresetCategory;
         private readonly ModuleManager _modules;
         private readonly LocalDiagnostics _diagnostics;
@@ -412,6 +414,29 @@ namespace FuckAllCheatersMenu
                     button.Label.color = LabelColor;
                     // Keyboard key labels are rebound only when the layout changes.
                 }
+            }
+
+            // Tap deletes one character, holding the same physical key
+            // for a second erases the whole draft. No second tap required.
+            if (_keyboardOpen && _keyboardClearHoldStart >= 0f &&
+                ReferenceEquals(hovered, _keyboardClearKey))
+            {
+                if (!_keyboardClearHoldTriggered &&
+                    Time.unscaledTime - _keyboardClearHoldStart >= KeyboardClearHoldSeconds)
+                {
+                    _reviewNote = "";
+                    _keyboardClearHoldTriggered = true;
+                    RefreshKeyboardPreview();
+                    if (pointerController.isValid)
+                    {
+                        pointerController.SendHapticImpulse(0, 0.5f, 0.10f);
+                    }
+                }
+            }
+            else
+            {
+                _keyboardClearHoldStart = -1f;
+                _keyboardClearHoldTriggered = false;
             }
 
             if (!hasPointer)
@@ -967,7 +992,7 @@ namespace FuckAllCheatersMenu
             _keyboardPreview.resizeTextMaxSize = 14;
             _keyboardLabels.Add(_keyboardPreview);
 
-            Text hint = AddText("Presets append | Clear twice to erase", -213f, 12, font);
+            Text hint = AddText("Presets append | Tap DEL = backspace | Hold = erase", -213f, 12, font);
             hint.rectTransform.anchoredPosition = new Vector2(KeyboardCenterX, -213f);
             hint.rectTransform.sizeDelta = new Vector2(440f, 22f);
             hint.color = new Color32(190, 165, 181, 255);
@@ -1010,22 +1035,20 @@ namespace FuckAllCheatersMenu
             _keyboardShiftKey.Bind(new MenuEntry("SHIFT", () =>
             {
                 _keyboardShift = !_keyboardShift;
-                _keyboardClearArmed = false;
-                RefreshKeyboardCharacters();
+                    RefreshKeyboardCharacters();
                 RefreshKeyboardPreview();
             }, () => _keyboardShift));
 
             _keyboardNumbersKey.Bind(new MenuEntry("123", () =>
             {
                 _keyboardSymbols = !_keyboardSymbols;
-                _keyboardClearArmed = false;
-                RefreshKeyboardCharacters();
+                    RefreshKeyboardCharacters();
                 RefreshKeyboardPreview();
             }, () => _keyboardSymbols));
 
             _keyboardSpaceKey.Bind(new MenuEntry("SPACE", () => AppendNoteCharacter(' ')));
-            _keyboardBackspaceKey.Bind(new MenuEntry("BACKSPACE", BackspaceReviewNote));
-            _keyboardClearKey.Bind(new MenuEntry("CLEAR", ConfirmClearReviewNote));
+            _keyboardBackspaceKey.Bind(new MenuEntry("PERIOD", () => AppendNoteCharacter('.')));
+            _keyboardClearKey.Bind(new MenuEntry("DEL / HOLD", PressDeleteReviewNote));
             _keyboardCancelKey.Bind(new MenuEntry("CANCEL", CloseReviewKeyboard));
             _keyboardDoneKey.Bind(new MenuEntry("DONE", CloseReviewKeyboard));
 
@@ -1082,16 +1105,14 @@ namespace FuckAllCheatersMenu
             _keyboardModTab.Bind(new MenuEntry("MOD MENU", () =>
             {
                 _keyboardPresetCategory = 0;
-                _keyboardClearArmed = false;
-                RefreshKeyboardPresets();
+                    RefreshKeyboardPresets();
                 RefreshKeyboardPreview();
             }, () => _keyboardPresetCategory == 0));
 
             _keyboardRacismTab.Bind(new MenuEntry("RACISM", () =>
             {
                 _keyboardPresetCategory = 1;
-                _keyboardClearArmed = false;
-                RefreshKeyboardPresets();
+                    RefreshKeyboardPresets();
                 RefreshKeyboardPreview();
             }, () => _keyboardPresetCategory == 1));
 
@@ -1121,7 +1142,6 @@ namespace FuckAllCheatersMenu
                 return;
             }
 
-            _keyboardClearArmed = false;
             _reviewNote += character;
             RefreshKeyboardPreview();
         }
@@ -1136,14 +1156,12 @@ namespace FuckAllCheatersMenu
                 return;
             }
 
-            _keyboardClearArmed = false;
             _reviewNote += separator + note;
             RefreshKeyboardPreview();
         }
 
         private void BackspaceReviewNote()
         {
-            _keyboardClearArmed = false;
             if (_reviewNote.Length > 0)
             {
                 _reviewNote = _reviewNote.Substring(0, _reviewNote.Length - 1);
@@ -1152,20 +1170,11 @@ namespace FuckAllCheatersMenu
             RefreshKeyboardPreview();
         }
 
-        private void ConfirmClearReviewNote()
+        private void PressDeleteReviewNote()
         {
-            if (!_keyboardClearArmed)
-            {
-                _keyboardClearArmed = true;
-                _modules.Status = "Tap CLEAR AGAIN to erase note";
-            }
-            else
-            {
-                _keyboardClearArmed = false;
-                _reviewNote = "";
-            }
-
-            RefreshKeyboardPreview();
+            BackspaceReviewNote();
+            _keyboardClearHoldStart = Time.unscaledTime;
+            _keyboardClearHoldTriggered = false;
         }
 
         private void RefreshKeyboardPreview()
@@ -1181,7 +1190,7 @@ namespace FuckAllCheatersMenu
                 : _reviewNote;
             _sideText.text = "REVIEW NOTE\n\n" +
                 (_reviewNote.Length == 0 ? "(empty)" : _reviewNote);
-            _keyboardClearKey.SetLabel(_keyboardClearArmed ? "CLEAR AGAIN" : "CLEAR");
+            _keyboardClearKey.SetLabel("DEL / HOLD");
         }
 
         private void CloseReviewKeyboard()
@@ -1193,6 +1202,8 @@ namespace FuckAllCheatersMenu
         private void HideReviewKeyboard()
         {
             _keyboardOpen = false;
+            _keyboardClearHoldStart = -1f;
+            _keyboardClearHoldTriggered = false;
             if (_keyboardPanel == null)
             {
                 return;
@@ -1209,7 +1220,6 @@ namespace FuckAllCheatersMenu
                 button.Bind(null);
             }
 
-            _keyboardClearArmed = false;
         }
 
         // Optional PC typing is available only while the note editor is open.
@@ -1258,7 +1268,6 @@ namespace FuckAllCheatersMenu
 
             _keyboardSymbols = false;
             _keyboardShift = true;
-            _keyboardClearArmed = false;
             _keyboardPresetCategory = 0;
 
             // Replace the side page while editing so the keys remain
@@ -1279,16 +1288,14 @@ namespace FuckAllCheatersMenu
             _keyboardShiftKey.Bind(new MenuEntry("SHIFT", () =>
             {
                 _keyboardShift = !_keyboardShift;
-                _keyboardClearArmed = false;
-                RefreshKeyboardCharacters();
+                    RefreshKeyboardCharacters();
                 RefreshKeyboardPreview();
             }, () => _keyboardShift));
 
             _keyboardNumbersKey.Bind(new MenuEntry("123", () =>
             {
                 _keyboardSymbols = !_keyboardSymbols;
-                _keyboardClearArmed = false;
-                RefreshKeyboardCharacters();
+                    RefreshKeyboardCharacters();
                 RefreshKeyboardPreview();
             }, () => _keyboardSymbols));
 
@@ -1304,8 +1311,8 @@ namespace FuckAllCheatersMenu
         {
             // Reuse existing key objects on every editor reopen.
             _keyboardSpaceKey.Bind(new MenuEntry("SPACE", () => AppendNoteCharacter(' ')));
-            _keyboardBackspaceKey.Bind(new MenuEntry("BACKSPACE", BackspaceReviewNote));
-            _keyboardClearKey.Bind(new MenuEntry("CLEAR", ConfirmClearReviewNote));
+            _keyboardBackspaceKey.Bind(new MenuEntry("PERIOD", () => AppendNoteCharacter('.')));
+            _keyboardClearKey.Bind(new MenuEntry("DEL / HOLD", PressDeleteReviewNote));
             _keyboardCancelKey.Bind(new MenuEntry("CANCEL", CloseReviewKeyboard));
             _keyboardDoneKey.Bind(new MenuEntry("DONE", CloseReviewKeyboard));
         }
