@@ -55,7 +55,8 @@ namespace FuckAllCheatersMenu
             if (string.IsNullOrEmpty(userId) ||
                 (kind != "MOVEMENT_ANOMALY" && kind != "ANTICHEAT_SIGNAL" &&
                 kind != "MANUAL_SELECTION" && kind != "POSSIBLE_MOD_MENU_EXIT" &&
-                kind != "POSSIBLE_ANTI_STAFF_EXIT"))
+                kind != "POSSIBLE_ANTI_STAFF_EXIT" &&
+                kind != "UNCLASSIFIED_DEPARTURE"))
             {
                 return false;
             }
