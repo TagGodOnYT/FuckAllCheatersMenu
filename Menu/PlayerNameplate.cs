@@ -7,7 +7,7 @@ namespace FuckAllCheatersMenu
 {
     internal sealed class PlayerNameplate : IDisposable
     {
-        private const float BaseScale = 0.0018f;
+        private const float BaseScale = 0.0025f;
         private const float ReferenceDistance = 6f;
         private static readonly Color White = new Color32(248, 240, 242, 255);
         private static readonly Color Muted = new Color32(185, 154, 161, 255);
