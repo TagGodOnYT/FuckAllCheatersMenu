@@ -290,6 +290,118 @@ namespace FuckAllCheatersMenu
             }
         }
 
+
+        // A Photon leave callback is an outcome, not a verified cause.
+        // Never label a player as having crashed, shut down, or cheated.
+        internal void RemotePlayerDeparted(RemoteDepartureEvidence departure)
+        {
+            if (departure.StateStreamStoppedBeforeLeave && _visualAlerts)
+            {
+                _hud.Show("Remote player stopped updating",
+                    Safe(departure.PlayerName, 20) +
+                    " | left room after a state-update gap | cause UNKNOWN", false);
+            }
+
+            if (!_saveEvidence.Value)
+            {
+                return;
+            }
+
+            try
+            {
+                string incidentId = Guid.NewGuid().ToString("N");
+                var json = new System.Text.StringBuilder(720);
+                json.Append("{\"schema\":\"facm.playerDeparture.v1\"");
+                AppendMassTagString(json, "incidentId", incidentId);
+                AppendMassTagString(json, "timestampUtc",
+                    departure.ObservedUtc.ToString("O", CultureInfo.InvariantCulture));
+                AppendMassTagString(json, "kind", "PLAYER_DEPARTURE_OBSERVATION");
+                AppendMassTagString(json, "userId", Safe(departure.UserId, 96));
+                AppendMassTagString(json, "playerName", Safe(departure.PlayerName, 40));
+                AppendMassTagString(json, "roomCode", Safe(departure.RoomCode, 48));
+                AppendMassTagString(json, "classification", departure.Classification);
+                AppendMassTagString(json, "cause", "unknown");
+                AppendMassTagString(json, "limitations",
+                    "Observer-only PUN traffic. An absence of incoming state or RPC events " +
+                    "cannot distinguish intentional leave, app quit, crash, packet loss, " +
+                    "network visibility, or client-side serialization changes.");
+                json.Append(",\"actorNumber\":");
+                json.Append(departure.ActorNumber.ToString(CultureInfo.InvariantCulture));
+                json.Append(",\"becameInactive\":");
+                json.Append(departure.BecameInactive ? "true" : "false");
+                json.Append(",\"rpcEventsObserved\":");
+                json.Append(departure.RpcEventsObserved.ToString(CultureInfo.InvariantCulture));
+                json.Append(",\"stateEventsObserved\":");
+                json.Append(departure.StateEventsObserved.ToString(CultureInfo.InvariantCulture));
+                json.Append(",\"recentStateStreak\":");
+                json.Append(departure.RecentStateStreak.ToString(CultureInfo.InvariantCulture));
+                json.Append(",\"stateStreamStoppedBeforeLeave\":");
+                json.Append(departure.StateStreamStoppedBeforeLeave ? "true" : "false");
+                AppendNullableDepartureSeconds(json, "secondsSinceLastState",
+                    departure.SecondsSinceLastState);
+                AppendNullableDepartureSeconds(json, "secondsSinceLastRpc",
+                    departure.SecondsSinceLastRpc);
+                json.Append(",\"officialGameReportSent\":false}");
+                _writer.EnqueueJson(json.ToString() + "\n");
+
+                var readable = new System.Text.StringBuilder(590);
+                readable.AppendLine("============================================================");
+                readable.AppendLine("[OBSERVED] PLAYER DEPARTURE | CAUSE UNKNOWN");
+                readable.AppendLine("Incident ID  : " + incidentId);
+                readable.AppendLine("Time (UTC)   : " +
+                    departure.ObservedUtc.ToString("O", CultureInfo.InvariantCulture));
+                readable.AppendLine("Player       : " +
+                    LocalIncidentReports.Human(departure.PlayerName, 40));
+                readable.AppendLine("User ID      : " +
+                    LocalIncidentReports.Human(departure.UserId, 96));
+                readable.AppendLine("Room code    : " +
+                    LocalIncidentReports.Human(departure.RoomCode, 48));
+                readable.AppendLine("Actor        : " + departure.ActorNumber);
+                readable.AppendLine("Inactive     : " + departure.BecameInactive);
+                readable.AppendLine("RPC events   : " + departure.RpcEventsObserved);
+                readable.AppendLine("State events : " + departure.StateEventsObserved);
+                readable.AppendLine("Last RPC age : " +
+                    FormatDepartureSeconds(departure.SecondsSinceLastRpc));
+                readable.AppendLine("Last state age: " +
+                    FormatDepartureSeconds(departure.SecondsSinceLastState));
+                readable.AppendLine("Classification: " + departure.Classification);
+                readable.AppendLine("Cause        : UNKNOWN (crash/shutdown NOT verified)");
+                readable.AppendLine("Game report  : NOT SENT");
+                readable.AppendLine("============================================================");
+                readable.AppendLine();
+                _writer.EnqueueReadable(readable.ToString());
+
+                string tsv = departure.ObservedUtc.ToString("O", CultureInfo.InvariantCulture) +
+                    "\tPLAYER_DEPARTURE_OBSERVATION\t" + Safe(departure.UserId, 96) +
+                    "\t" + LocalIncidentReports.Human(departure.PlayerName, 40) +
+                    "\t" + departure.Classification + " | cause unknown\t" +
+                    Safe(departure.RoomCode, 48) + "\n";
+                _writer.EnqueueTsv(tsv);
+            }
+            catch (Exception error)
+            {
+                _log("FACM departure evidence unavailable: " + error.Message);
+            }
+        }
+
+        private static string FormatDepartureSeconds(float? seconds)
+        {
+            return seconds.HasValue
+                ? seconds.Value.ToString("0.###", CultureInfo.InvariantCulture) + " s"
+                : "not observed";
+        }
+
+        private static void AppendNullableDepartureSeconds(
+            System.Text.StringBuilder json, string key, float? seconds)
+        {
+            json.Append(",\"");
+            json.Append(key);
+            json.Append("\":");
+            json.Append(seconds.HasValue
+                ? seconds.Value.ToString("0.###", CultureInfo.InvariantCulture)
+                : "null");
+        }
+
         private static void AppendMassTagString(System.Text.StringBuilder builder,
             string key, string value)
         {
