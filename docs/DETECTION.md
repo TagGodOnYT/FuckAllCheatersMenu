@@ -1,3 +1,47 @@
+## December 23: v0.8.30 malformed-signal flood preemption (source only)
+
+A real BepInEx 0.8.29 log showed 12 periodic AntiCrash summaries
+totaling 57,428 **guard interventions**, many with the latest method
+`GTSignalRelay.OnEvent (invalid remote signal)`, alongside repeated
+`ArcadeMachineInputChannel` illegal Photon view ID errors. These counters
+were reset at each six-second log interval and are *not* authoritative
+unique packet counts; the guards also count other protective interventions.
+The user reported severe lag despite remaining connected. The previous
+`GTSignalRelay.OnEvent` guard used only a Harmony **finalizer**, meaning
+the handler could throw thousands of costly managed exceptions before
+FACM recovered. Recovering exceptions alone cannot guarantee steady VR FPS.
+
+**New mitigation:** A Harmony **prefix** tracks a bounded per-actor and
+per-Photon-event-code malformed-exception rate. After **8 actual
+malformed-data exceptions in 2 seconds** for the same actor and event
+code, FACM locally skips only `GTSignalRelay.OnEvent` for that
+actor+code for **3 seconds**. It then resumes normal processing and
+reassesses. Other event codes, other actors, other Photon listeners
+and normal game state are unaffected by the targeted prefix. Resets
+on room changes; no remote kick, ban, or accusation is generated.
+Logging summarizes locally skipped events in six-second windows, and
+quarantine announcements show the actor number and event code,
+**not** an invented user ID. Entry count is bounded.
+
+In addition, forwarding unsafe-network callbacks to the evidence
+queue is capped to four times per second globally, avoiding thousands
+of per-event queued observations when a sender floods. This limits
+evidence sampling and is not suitable for exact per-sender packet counts.
+
+**Rollback safety:** `[Protection] QuarantineMalformedSignalFloods`
+defaults to true. Set false in `BepInEx/config/com.nexa.fuckallcheatersmenu.cfg`
+and restart to disable preemptive quarantine while leaving existing
+finalizer recovery and other guards active.
+
+**Limitations:** Not an authoritative anti-cheat attribution. A game
+bug that repeatedly throws only for a particular actor+code can also
+trigger this short quarantine. It may temporarily suppress legitimate
+GTSignalRelay behavior for that actor+code. Validation is required
+in VR during normal events and controlled malformed-message tests.
+It does not solve unrelated Unity logging storms, other game callbacks
+processing the same Photon events, GPU stalls, or network bandwidth
+congestion.
+
 ## December 23: terminal-component discovery and false-positive correction (source only)
 
 **Why:** The previous `DepartureLocationPolicy` relied on exact scene paths,
