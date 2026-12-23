@@ -180,7 +180,8 @@ namespace FuckAllCheatersMenu
         private static bool BlockRepeatedMalformedSignal(EventData __0)
         {
             AntiCrash? instance = _instance;
-            if (instance == null || __0 == null || __0.Sender <= 0)
+            if (instance == null || !instance._quarantineMalformedSignals ||
+                __0 == null || __0.Sender <= 0)
             {
                 return true;
             }
@@ -225,6 +226,11 @@ namespace FuckAllCheatersMenu
 
         private void RegisterMalformedSignal(int actor, byte code)
         {
+            if (!_quarantineMalformedSignals)
+            {
+                return;
+            }
+
             long now = Stopwatch.GetTimestamp();
             long key = ((long)actor << 8) | code;
             bool quarantineStarted = false;
