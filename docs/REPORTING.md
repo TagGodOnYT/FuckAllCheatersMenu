@@ -82,9 +82,12 @@ video **without removing the OBS original** into the case folder, named
 converts a container by renaming it. The existing background archive writer
 then updates `Info.json`, `Info.txt` and `Index.json` with `clipStatus:
 saved` and the real local filename. Failures set `clipStatus:
-capture_failed` and `clipError` without undoing the report. Visible HUD
-notifications and the Diagnostics status reflect completion only after the
-archive update.
+capture_failed` and `clipError` without undoing the report. Visible HUD notifications and the Diagnostics status reflect completion only
+after the archive update. An **OBS CLIP REQUESTED** notification appears
+when capture is queued; **OBS CLIP SAVED** appears only after a real video
+was copied and the JSON index updated. **OBS CLIP FAILED** explains the
+failure. These explicit-action notices can display even with passive
+VR Safety Alerts disabled.
 
 ### OBS replay setup
 
