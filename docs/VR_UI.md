@@ -73,8 +73,9 @@ three panels. It shows a live multiline preview and a `0 / 140` counter.
 Input reuses opposite-hand fingertip touches, menu debouncing, haptic taps,
 and scale-aware wrist geometry.
 
-- QWERTY letter rows, **Shift**, **123 / ABC**, Space, Backspace, Done, Cancel,
-  and a two-press-confirmed Clear.
+- QWERTY letter rows, **Shift**, **123 / ABC**, Space, period, Done and Cancel.
+  Tap **DEL / HOLD** to backspace one character, or hold for one second to
+  erase the entire note with a distinct haptic pulse.
 - Preset tabs: **Mod Menu** (Tag Gun, Speed Boost, Platforms, Tag All, Crasher,
   general Mod Menu) and **Racism** (Slurs, Hate Speech). Presets **append**
   categorized notes separated by semicolons. They do not overwrite text.
