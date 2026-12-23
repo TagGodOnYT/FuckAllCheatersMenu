@@ -137,3 +137,10 @@ An optional native SteamVR joystick-click fallback previously performed an expen
 ## Runtime verification
 
 Test Oculus PC/Air Link and SteamVR input where possible, left/right wrist mounting, scale transitions, physical button targeting, fingertip visual origin, stable hand.forward on trigger press, lock to moving rigs, release/unload cleanup, side-panel X reachability, notifications, note keyboard focus and existing BepInEx logs. Do not claim current-build compatibility from code inspection alone.
+
+## December 23: VR notification placement and legibility (source only)
+
+- Move the camera-anchored notification root from `(-0.38, -0.23, 1.35)` meters to `(-0.25, +0.015, 1.20)` meters in camera-local coordinates. This shifts alerts **right and up**, slightly closer, out of the bottom-left peripheral region.
+- Slightly reduce UI world scale from `0.0016625` to `0.00155` to limit center-view intrusion at the shorter distance. This keeps the alert stack to the center-left instead of covering the center crosshair.
+- Title text 23 -> 25, description 15 -> 18, minimum best-fit 12 -> 14. Make description text brighter for contrast and increase its height from 31 to 38 UI units.
+- Camera parenting, 3-card queue, fade animation, timeout and local-only alerts are unchanged. Still requires an in-headset readability and overlap check.
