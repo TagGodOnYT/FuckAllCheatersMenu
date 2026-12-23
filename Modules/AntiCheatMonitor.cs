@@ -19,7 +19,7 @@ namespace FuckAllCheatersMenu
         private MethodInfo? _target;
         private object? _room;
         private ModuleManager? _manager;
-        public Action<string, string, string, int, bool>? OnAntiCheatSignal { get; set; }
+        public Action<string, string, string, int, int, bool>? OnAntiCheatSignal { get; set; }
         public bool ShowReports { get; private set; } = true;
         public bool Available => _target != null;
 
@@ -167,7 +167,7 @@ namespace FuckAllCheatersMenu
                     try
                     {
                         OnAntiCheatSignal?.Invoke(report.Id, report.Name,
-                            cleanReason, observedCount, isQuestScore);
+                            cleanReason, observedCount, info.Count, isQuestScore);
                     }
                     catch (Exception error)
                     {
@@ -179,7 +179,13 @@ namespace FuckAllCheatersMenu
 
         public ReportInfo? GetReport(string id)
         {
-            return ShowReports && _reports.TryGetValue(id, out var info) ? info : null;
+            return ShowReports ? GetObservedReport(id) : null;
+        }
+
+        // Inspector data is available even when AC nameplate tags are hidden.
+        public ReportInfo? GetObservedReport(string id)
+        {
+            return _reports.TryGetValue(id, out var info) ? info : null;
         }
 
         private void Clear()
