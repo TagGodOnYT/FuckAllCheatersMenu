@@ -87,6 +87,13 @@ namespace FuckAllCheatersMenu.Modules
 
         public void Register(ModuleManager manager)
         {
+            manager.Register("Safety", new MenuEntry("Departure Coverage", () =>
+            {
+                manager.Status = "Exit triggers: " + _location.ExitTriggerCount +
+                    " | PCs: " + _location.ComputerCount +
+                    " | trusted staff IDs: " + _verifiedStaffIds.Count;
+            }));
+
             manager.Register("Safety", new MenuEntry("Disconnect Evidence", () =>
             {
                 _enabled = !_enabled;
