@@ -19,12 +19,15 @@ namespace FuckAllCheatersMenu
         private readonly List<MethodBase> _installed = new();
         private readonly Action<string> _log;
         private long _nextLog;
+        private long _nextSafetyForward;
         private int _blocked;
+        private readonly bool _quarantineMalformedSignals;
         public Action<string, string?>? OnUnsafeNetworkEvent { get; set; }
 
-        public AntiCrash(Action<string> log)
+        public AntiCrash(Action<string> log, bool quarantineMalformedSignals = true)
         {
             _log = log;
+            _quarantineMalformedSignals = quarantineMalformedSignals;
             _instance = this;
 
             Install("VRRig", "OnSerializeRead");
@@ -175,13 +178,23 @@ namespace FuckAllCheatersMenu
                 reason.Contains("invalid deployment");
             if (networkRejected)
             {
-                try
+                // SafetyEvidence is only a rate-limited observation log.
+                // Never allocate a new observation for every malformed packet
+                // during a multi-thousand-event burst.
+                long dispatchAt = Stopwatch.GetTimestamp();
+                long nextDispatch = Interlocked.Read(ref _nextSafetyForward);
+                if (dispatchAt >= nextDispatch &&
+                    Interlocked.CompareExchange(ref _nextSafetyForward,
+                        dispatchAt + Stopwatch.Frequency / 4, nextDispatch) == nextDispatch)
                 {
-                    OnUnsafeNetworkEvent?.Invoke(reason, senderId);
-                }
-                catch
-                {
-                    // Diagnostics can never affect the protected RPC handler.
+                    try
+                    {
+                        OnUnsafeNetworkEvent?.Invoke(reason, senderId);
+                    }
+                    catch
+                    {
+                        // Diagnostics can never affect the protected RPC handler.
+                    }
                 }
             }
             Interlocked.Increment(ref _blocked);
