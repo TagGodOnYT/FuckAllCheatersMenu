@@ -93,7 +93,10 @@ namespace FuckAllCheatersMenu.Modules
             manager.Register("Diagnostics", new MenuEntry("Departure Coverage", () =>
             {
                 manager.Status = "Exit triggers: " + _location.ExitTriggerCount +
-                    " | PCs: " + _location.ComputerCount +
+                    " | PC terminals: " + _location.ComputerCount +
+                    " | types: " +
+                    (_location.ExitComponentAvailable ? "exit OK" : "exit missing") + "/" +
+                    (_location.ComputerComponentAvailable ? "PC OK" : "PC missing") +
                     " | trusted staff IDs: " + _verifiedStaffIds.Count;
             }));
 
@@ -195,25 +198,29 @@ namespace FuckAllCheatersMenu.Modules
                     eventSnapshot.NearComputer = location.NearComputer;
                     eventSnapshot.ExitTriggerCount = location.ExitTriggerCount;
                     eventSnapshot.ComputerCount = location.ComputerCount;
+                    eventSnapshot.ExitComponentAvailable = _location.ExitComponentAvailable;
+                    eventSnapshot.ComputerComponentAvailable = _location.ComputerComponentAvailable;
                     eventSnapshot.NearestExitMeters = location.DistanceToExitMeters;
                     eventSnapshot.NearestComputerMeters = location.DistanceToComputerMeters;
 
                     // Near a recognized legal transition: ignore. When map
-                    // coverage is incomplete, keep an unknown-context case
-                    // rather than silently dropping an observed departure.
+                    // coverage is incomplete, keep context UNKNOWN, not
+                    // evidence that there was no legitimate exit.
                     if (location.NearExit || location.NearComputer)
                     {
                         continue;
                     }
 
+                    // A normal quit, menu leave, crash, or headset disconnect
+                    // may occur anywhere. Distance from a computer alone is
+                    // NEVER evidence of a mod menu. Keep staff timing as a
+                    // separate unverified detail, not an accusation.
                     eventSnapshot.Classification =
                         !eventSnapshot.WasResponsiveAtDeparture
                             ? "unclassified_departure_responsiveness_unknown"
                         : !location.HasCoverage
                             ? "unclassified_departure_map_coverage_incomplete"
-                        : eventSnapshot.StaffJoinedSecondsAgo.HasValue
-                            ? "possible_anti_staff_exit_unverified"
-                            : "possible_mod_menu_exit_unverified";
+                            : "unclassified_departure_cause_unknown";
                     OnDeparture?.Invoke(eventSnapshot);
                 }
                 catch (Exception error)
@@ -517,6 +524,8 @@ namespace FuckAllCheatersMenu.Modules
         internal float NearestComputerMeters;
         internal int ExitTriggerCount;
         internal int ComputerCount;
+        internal bool ExitComponentAvailable;
+        internal bool ComputerComponentAvailable;
         internal string VerifiedStaffUserId = "";
         internal float? StaffJoinedSecondsAgo;
         internal readonly bool WasResponsiveAtDeparture;
