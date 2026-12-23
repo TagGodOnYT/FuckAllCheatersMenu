@@ -142,7 +142,8 @@ namespace FuckAllCheatersMenu
             }
             else if (refreshReport && report != null)
             {
-                SetText(_reportTitle, "AC REPORT OBSERVED  ×" + report.Count + "  ·  UNVERIFIED");
+                SetText(_reportTitle, "AC TOTAL: " + report.Count +
+                    "  |  QUEST: " + report.QuestScoreReports + "  ·  UNVERIFIED");
                 SetText(_reportReason, report.LatestReason);
                 _reportTitle.color = new Color32(245, 171, 181, 255);
             }
