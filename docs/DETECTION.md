@@ -36,7 +36,9 @@ Research used a decompiled `Industry-Gtag/GTFiles` snapshot at `25717d0401f756f9
 The Harmony postfix on `MonkeAgent.SendReport` observes **method calls on this client**, not an authoritative anti-cheat total, remote server acceptance or confirmed malicious behavior.
 
 - First observation of a player's reported ID establishes a baseline only.
-- Further local observations emit an unverified review signal when the count rises and the existing 15-second throttle permits it.
+- Non-QuestScore reasons retain the original per-player baseline and 15-second review-signal throttle.
+- UpdateQuestScore now uses a separate counter per player and per room. The first three observed SendReport calls mentioning that reason do not create review cases. The fourth and later calls may create review candidates, with their own 15-second throttle.
+- The general AC count shown on nameplates still counts *all* observed non-filtered SendReport calls. QuestScore review counts are separate, and neither measures underlying RPC calls.
 - Repainting a UI or reading an unchanged count does not create another incident.
 - This logic is independent from movement evidence. A menu modifying report dispatch could cause a call without the intended backend transmission.
 
@@ -53,12 +55,12 @@ occurs after the original `MonkeAgent.SendReport` method returns; it does
 ownership changes, or anti-crash defenses. Historical logs and user-written
 case notes are preserved.
 
-`UpdateQuestScore` remains enabled. The maintainer reports that their
-manually checked samples were overwhelmingly positive for suspicious
-behavior (approximately 99%), but that percentage is an **informal field
-observation**, not a statistically validated detector precision estimate or
-an authoritative server verdict. Continue manual case assessment and sample
-legitimate game traffic to measure false positives.
+`UpdateQuestScore` remains enabled, with a review threshold of **4 local
+SendReport observations mentioning that reason** in the same room. This is
+based on the maintainer's field observation, not independently validated as
+an actual RPC count or definitive proof of cheating. Historical logs and
+manual review decisions remain unchanged. Continue validating against
+legitimate traffic and corroborating with in-game evidence.
 
 **Code:** [`Modules/AntiCheatMonitor.cs`](../Modules/AntiCheatMonitor.cs).
 **Scope:** future local observations only; existing JSONL and manual
