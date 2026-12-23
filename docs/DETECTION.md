@@ -1,3 +1,40 @@
+## December 23: terminal-component discovery and false-positive correction (source only)
+
+**Why:** The previous `DepartureLocationPolicy` relied on exact scene paths,
+and the previous observer treated departures away from known computers as
+`POSSIBLE_MOD_MENU_EXIT` or `POSSIBLE_ANTI_STAFF_EXIT`. These are not
+reliable cheating indicators: a normal menu exit, game close, network
+disconnect, or headset power loss can happen **anywhere**. This was
+causing excessive review flags.
+
+**New read-only approach:** Every 15 seconds or on room change, find
+active Unity components by exact classes from `Assembly-CSharp.dll`:
+
+- `GorillaComputerTerminal` for the physical computer terminal transform
+  (not the possibly distant `GorillaComputer` manager pivot).
+- `GorillaNetworkLeaveRoomTrigger` and
+  `GorillaNetworkDisconnectTrigger` for actual leave/disconnect triggers.
+- `GorillaNetworkJoinTrigger` for other legitimate room transitions.
+
+Only enabled, active, localized trigger colliders count; evaluate the
+remote rig's **last sampled head position**, not the transform of a
+whole map root. Use 6.5m tolerance near a terminal, 5.5m near a trigger,
+and suppress near-terminal/near-trigger departures.
+
+**Conservative classification:** Any other observed departure has
+`UNCLASSIFIED_DEPARTURE` with unknown cause, regardless of staff timing,
+location coverage, or remote state freshness. It does **not** create an
+Incident Review case, a VR suspicion notification, a locally reported
+marker, or an official game report. When Save Local Evidence is enabled,
+the observer still records diagnostic JSONL/text/TSV with approximate
+distance, component discovery counts, last remote pose age, network
+activity caveats, and staff timing (context, not attribution).
+
+`Diagnostics > Departure Coverage` now shows discovered terminal/exit
+counts and whether those component types resolved. This is source-only
+and should be tested against the actual loaded scene. There is no
+authoritative remote client exit-reason signal in this implementation.
+
 # Detection, anti-crash, and research
 
 > **Scope:** FACM is a client-side evidence and defensive utility, not a server anti-cheat. Detectors produce observations for review, not validated verdicts. Build and VR testing against the installed Gorilla Tag version remain required.
