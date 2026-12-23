@@ -187,9 +187,9 @@ same as a mod-menu exit. Crash, shutdown, and network conditions cannot be
 proven or ruled out solely from observed inbound packets. This version
 has not been compiled or tested in VR; known scene paths may change.
 
-## Research: staff avoidance and anti-report disconnect (not implemented)
+## Remaining research: distinguishing anti-staff / anti-report from normal exits
 
-Pixelyth's [`Safety.cs`](https://github.com/PixelCattt/Pixelyth-Menu/blob/master/Mods/Safety.cs) shows anti-moderator cosmetics checks and anti-report button-hand proximity checks followed by a room exit. FACM can research join/leave *correlation*, but other players can quit, move through map portals, lose connectivity or leave away from GorillaComputer.
+Pixelyth's [`Safety.cs`](https://github.com/PixelCattt/Pixelyth-Menu/blob/master/Mods/Safety.cs) shows anti-moderator cosmetics checks and anti-report button-hand proximity checks followed by a room exit. FACM now implements **locally trusted staff-arrival timing** and **scene-proximity context**, but has **not** implemented report-button proximity checks, an authoritative staff roster, or an ability to distinguish normal exits from mod-menu exits. Players can quit, move through map portals, lose connectivity or leave away from GorillaComputer.
 
 Record room membership timestamps, last known sampled positions (rig may disappear before leave notification), known legal transitions and the observed trigger. **Do not** call distance from the computer proof of cheating. Verify staff identity rather than trusting cosmetic claims alone.
 
