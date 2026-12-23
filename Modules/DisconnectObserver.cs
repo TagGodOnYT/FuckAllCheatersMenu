@@ -22,7 +22,8 @@ namespace FuckAllCheatersMenu.Modules
         private const float ResponsiveBeforeLeaveSeconds = 0.75f;
         private const int MinRegularStateStreak = 6;
         private const float RosterRefreshSeconds = 1f;
-        private const float PositionSampleSeconds = 0.2f;
+        private const float PositionSampleSeconds = 0.05f;
+        private const float RecentVisualMotionSeconds = 0.75f;
         private const float MaximumPositionAgeSeconds = 1.0f;
         private const float StaffArrivalWindowSeconds = 10f;
 
@@ -38,6 +39,8 @@ namespace FuckAllCheatersMenu.Modules
             internal float LastStateAt = -1f;
             internal Vector3 LastPosition;
             internal float LastPoseAt = -1f;
+            internal float LastVisualMotionAt = -1f;
+            internal int RecentVisualMotionSamples;
 
             internal Activity(Player player)
             {
@@ -195,15 +198,17 @@ namespace FuckAllCheatersMenu.Modules
                     eventSnapshot.NearestExitMeters = location.DistanceToExitMeters;
                     eventSnapshot.NearestComputerMeters = location.DistanceToComputerMeters;
 
-                    // Unknown scene coverage or proximity to any known legal
-                    // exit prevents creating a possible mod-menu indicator.
-                    if (!location.HasCoverage || location.NearExit || location.NearComputer)
+                    // Near a recognized legal transition: ignore. When map
+                    // coverage is incomplete, keep an unknown-context case
+                    // rather than silently dropping an observed departure.
+                    if (location.NearExit || location.NearComputer)
                     {
                         continue;
                     }
 
-                    eventSnapshot.Classification =
-                        eventSnapshot.StaffJoinedSecondsAgo.HasValue
+                    eventSnapshot.Classification = !location.HasCoverage
+                        ? "unclassified_departure_map_coverage_incomplete"
+                        : eventSnapshot.StaffJoinedSecondsAgo.HasValue
                             ? "possible_anti_staff_exit_unverified"
                             : "possible_mod_menu_exit_unverified";
                     OnDeparture?.Invoke(eventSnapshot);
@@ -265,6 +270,24 @@ namespace FuckAllCheatersMenu.Modules
                     continue;
                 }
 
+                // An actively changing remote pose is useful when a game
+                // build does not expose individual state events through
+                // PUN's normal event callback. A stationary pose alone isn't
+                // proof that the player's client is responding.
+                if (activity.LastPoseAt >= 0f)
+                {
+                    float moved = Vector3.Distance(activity.LastPosition, position);
+                    if (moved > 0.035f &&
+                        now - activity.LastPoseAt < 0.4f)
+                    {
+                        if (now - activity.LastVisualMotionAt > 0.5f)
+                        {
+                            activity.RecentVisualMotionSamples = 0;
+                        }
+                        activity.RecentVisualMotionSamples++;
+                        activity.LastVisualMotionAt = now;
+                    }
+                }
                 activity.LastPosition = position;
                 activity.LastPoseAt = now;
             }
@@ -353,20 +376,32 @@ namespace FuckAllCheatersMenu.Modules
                 return;
             }
 
-            // Filter OUT the stalled/silent departures. We are investigating
-            // players who were still transmitting normally immediately before
-            // leaving, not trying to diagnose crashes or application shutdowns.
-            // An inactive Photon player is not necessarily a normal room exit.
+            // Do not rely exclusively on PUN event 201/206 visibility. Some
+            // game builds aggregate or route rig serialization differently.
+            // A recently moving remote rig is a fallback observation, but
+            // never proof of a healthy connection or mod-menu activity.
             if (previous == null || otherPlayer.IsInactive ||
-                previous.StateStreak < MinRegularStateStreak ||
-                previous.LastStateAt < 0f ||
-                now - previous.LastStateAt > ResponsiveBeforeLeaveSeconds ||
                 _departures.Count >= 32)
             {
                 return;
             }
 
-            float stateGap = Mathf.Max(0f, now - previous.LastStateAt);
+            bool networkResponsive = previous.StateStreak >= MinRegularStateStreak &&
+                previous.LastStateAt >= 0f &&
+                now - previous.LastStateAt <= ResponsiveBeforeLeaveSeconds;
+            bool visuallyResponsive = previous.RecentVisualMotionSamples >= 2 &&
+                previous.LastVisualMotionAt >= 0f &&
+                now - previous.LastVisualMotionAt <= RecentVisualMotionSeconds;
+
+            // A player that went silent well before departure is outside
+            // the detection scope. Don't call it a mod-menu departure.
+            if (!networkResponsive && !visuallyResponsive)
+            {
+                return;
+            }
+
+            float? stateGap = previous.LastStateAt >= 0f
+                ? Mathf.Max(0f, now - previous.LastStateAt) : null;
             float? rpcGap = previous.LastRpcAt >= 0f
                 ? Mathf.Max(0f, now - previous.LastRpcAt) : null;
 
@@ -380,6 +415,9 @@ namespace FuckAllCheatersMenu.Modules
                 previous.RpcEvents, previous.StateEvents,
                 previous.StateStreak, rpcGap, stateGap,
                 "responsive_departure_unverified", true);
+            snapshot.ResponsivenessSource = networkResponsive
+                ? "recent_serialized_state_events"
+                : "recent_visible_rig_motion";
 
             if (previous.LastPoseAt >= 0f)
             {
@@ -459,6 +497,7 @@ namespace FuckAllCheatersMenu.Modules
         internal readonly float? SecondsSinceLastRpc;
         internal readonly float? SecondsSinceLastState;
         internal string Classification;
+        internal string ResponsivenessSource = "";
         internal bool HasLastPosition;
         internal Vector3 LastPosition;
         internal float PositionAgeSeconds;
