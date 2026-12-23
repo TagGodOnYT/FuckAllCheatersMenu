@@ -13,9 +13,9 @@ namespace FuckAllCheatersMenu
     // User IDs and reasons are stored locally; never sent to other players.
     internal sealed class SafetyEvidence : ILocalModule, IDisposable
     {
-        // 50 Hz sampling; a sustained speed anomaly needs 0.15 seconds
-        // rather than the former 3 x 0.25-second snapshots.
-        private const float SampleInterval = 0.02f;
+        // Sample each rendered VR frame when possible, even if a teleport
+        // lasts only 1-2 frames. Sustained-speed threshold remains 0.15s.
+        private const float SampleInterval = 0.005f;
         private const float RequiredMovementDuration = 0.15f;
         private const float TransientMinimumMeters = 2.0f;
         private const float TransientMinimumMetersPerSecond = 70f;
