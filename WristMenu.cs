@@ -15,7 +15,7 @@ namespace FuckAllCheatersMenu
         private const float ButtonCooldown = 0.2f;
         private const float ProfileRefreshInterval = 0.2f;
         private const int ReviewNoteLimit = 140;
-        private const float KeyboardCenterX = 735f;
+        private const float KeyboardCenterX = 425f;
         private readonly GameObject _root;
         private readonly Transform _pointer;
         private readonly Canvas _canvas;
@@ -49,6 +49,10 @@ namespace FuckAllCheatersMenu
         private PhysicalButton _keyboardShiftKey = null!;
         private PhysicalButton _keyboardNumbersKey = null!;
         private PhysicalButton _keyboardClearKey = null!;
+        private PhysicalButton _keyboardSpaceKey = null!;
+        private PhysicalButton _keyboardBackspaceKey = null!;
+        private PhysicalButton _keyboardCancelKey = null!;
+        private PhysicalButton _keyboardDoneKey = null!;
         private PhysicalButton _keyboardModTab = null!;
         private PhysicalButton _keyboardRacismTab = null!;
         private bool _keyboardOpen;
@@ -991,16 +995,16 @@ namespace FuckAllCheatersMenu
                 -119f, 72f, 32f, font);
             _keyboardNumbersKey = CreateKeyboardButton(KeyboardCenterX - 106f,
                 -119f, 68f, 32f, font);
-            PhysicalButton space = CreateKeyboardButton(KeyboardCenterX + 24f,
+            _keyboardSpaceKey = CreateKeyboardButton(KeyboardCenterX + 24f,
                 -119f, 171f, 32f, font);
-            PhysicalButton back = CreateKeyboardButton(KeyboardCenterX + 169f,
+            _keyboardBackspaceKey = CreateKeyboardButton(KeyboardCenterX + 169f,
                 -119f, 97f, 32f, font);
 
             _keyboardClearKey = CreateKeyboardButton(KeyboardCenterX - 147f,
                 -164f, 138f, 34f, font);
-            PhysicalButton cancel = CreateKeyboardButton(KeyboardCenterX,
+            _keyboardCancelKey = CreateKeyboardButton(KeyboardCenterX,
                 -164f, 138f, 34f, font);
-            PhysicalButton done = CreateKeyboardButton(KeyboardCenterX + 147f,
+            _keyboardDoneKey = CreateKeyboardButton(KeyboardCenterX + 147f,
                 -164f, 138f, 34f, font);
 
             _keyboardShiftKey.Bind(new MenuEntry("SHIFT", () =>
@@ -1019,11 +1023,11 @@ namespace FuckAllCheatersMenu
                 RefreshKeyboardPreview();
             }, () => _keyboardSymbols));
 
-            space.Bind(new MenuEntry("SPACE", () => AppendNoteCharacter(' ')));
-            back.Bind(new MenuEntry("BACKSPACE", BackspaceReviewNote));
+            _keyboardSpaceKey.Bind(new MenuEntry("SPACE", () => AppendNoteCharacter(' ')));
+            _keyboardBackspaceKey.Bind(new MenuEntry("BACKSPACE", BackspaceReviewNote));
             _keyboardClearKey.Bind(new MenuEntry("CLEAR", ConfirmClearReviewNote));
-            cancel.Bind(new MenuEntry("CANCEL", CloseReviewKeyboard));
-            done.Bind(new MenuEntry("DONE", CloseReviewKeyboard));
+            _keyboardCancelKey.Bind(new MenuEntry("CANCEL", CloseReviewKeyboard));
+            _keyboardDoneKey.Bind(new MenuEntry("DONE", CloseReviewKeyboard));
 
             // Hide the keys until an actual review note is being edited.
             HideReviewKeyboard();
@@ -1221,6 +1225,11 @@ namespace FuckAllCheatersMenu
                 return;
             }
 
+            if (string.IsNullOrEmpty(typed))
+            {
+                return;
+            }
+
             foreach (char character in typed)
             {
                 if (character == '\b')
@@ -1252,8 +1261,9 @@ namespace FuckAllCheatersMenu
             _keyboardClearArmed = false;
             _keyboardPresetCategory = 0;
 
-            ShowSidePanel("REVIEW NOTE\n\n" +
-                (_reviewNote.Length == 0 ? "(empty)" : _reviewNote));
+            // Replace the side page while editing so the keys remain
+            // within comfortable reach of the opposite-hand fingertip.
+            HideSidePanel();
             OpenSpecial("KEYBOARD", new List<MenuEntry>
             {
                 new MenuEntry("Close QWERTY", CloseReviewKeyboard)
@@ -1292,30 +1302,13 @@ namespace FuckAllCheatersMenu
 
         private void BindKeyboardActions()
         {
-            // Physical key objects are retained so opening notes never
-            // allocates meshes or UI controls.
-            foreach (PhysicalButton button in _keyboardButtons)
-            {
-                if (button == _keyboardShiftKey || button == _keyboardNumbersKey ||
-                    button == _keyboardModTab || button == _keyboardRacismTab ||
-                    _keyboardCharacters.Contains(button) || _keyboardPresets.Contains(button))
-                {
-                    continue;
-                }
-
-                // Action keys are registered once in their layout. Their
-                // bindings are re-established below using a stable index.
-            }
-
-            // Indices: two tabs, six presets, 26 characters, four controls,
-            // then Clear, Cancel and Done.
-            _keyboardButtons[36].Bind(new MenuEntry("SPACE", () => AppendNoteCharacter(' ')));
-            _keyboardButtons[37].Bind(new MenuEntry("BACKSPACE", BackspaceReviewNote));
-            _keyboardButtons[38].Bind(new MenuEntry("CLEAR", ConfirmClearReviewNote));
-            _keyboardButtons[39].Bind(new MenuEntry("CANCEL", CloseReviewKeyboard));
-            _keyboardButtons[40].Bind(new MenuEntry("DONE", CloseReviewKeyboard));
+            // Reuse existing key objects on every editor reopen.
+            _keyboardSpaceKey.Bind(new MenuEntry("SPACE", () => AppendNoteCharacter(' ')));
+            _keyboardBackspaceKey.Bind(new MenuEntry("BACKSPACE", BackspaceReviewNote));
+            _keyboardClearKey.Bind(new MenuEntry("CLEAR", ConfirmClearReviewNote));
+            _keyboardCancelKey.Bind(new MenuEntry("CANCEL", CloseReviewKeyboard));
+            _keyboardDoneKey.Bind(new MenuEntry("DONE", CloseReviewKeyboard));
         }
-
 
         private void OpenReviewDecision(bool confirmed, bool reportLocally = false)
         {
