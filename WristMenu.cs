@@ -12,7 +12,12 @@ namespace FuckAllCheatersMenu
     {
         private const float PointerRadius = 0.006f;
         private const float FingertipOffset = 0.012f;
+        // Opening guard is independent of input activation throttles.
         private const float ButtonCooldown = 0.2f;
+        private const float MenuPressCooldown = 0.65f;
+        private const float KeyboardPressCooldown = 0.20f;
+        private const float MenuFingerReleaseSeconds = 0.10f;
+        private const float KeyboardFingerReleaseSeconds = 0.04f;
         private const float ProfileRefreshInterval = 0.2f;
         private const int ReviewNoteLimit = 140;
         private const float KeyboardCenterX = 425f;
@@ -95,6 +100,7 @@ namespace FuckAllCheatersMenu
         private bool _suppressHoldUntilRelease;
         private readonly MenuOpenInput _openInput;
         private bool _touchReady;
+        private float _pointerReleasedAt = -1f;
         private float _openedAt;
         private float _nextPressAt;
 
@@ -269,6 +275,7 @@ namespace FuckAllCheatersMenu
             {
                 _root.SetActive(false);
                 _touchReady = false;
+                _pointerReleasedAt = -1f;
                 return;
             }
 
@@ -450,30 +457,45 @@ namespace FuckAllCheatersMenu
 
             if (!hasPointer)
             {
+                // Tracking loss must never count as a full finger release.
                 _touchReady = false;
+                _pointerReleasedAt = -1f;
                 return;
             }
 
+            float now = Time.unscaledTime;
             if (hovered == null)
             {
-                _touchReady = true;
+                if (_pointerReleasedAt < 0f)
+                {
+                    _pointerReleasedAt = now;
+                }
+
+                // A single-frame touch gap from tracking jitter cannot
+                // re-arm a toggle or destructive menu action.
+                float releaseRequired = _keyboardOpen
+                    ? KeyboardFingerReleaseSeconds : MenuFingerReleaseSeconds;
+                if (now - _pointerReleasedAt >= releaseRequired)
+                {
+                    _touchReady = true;
+                }
+            }
+            else
+            {
+                _pointerReleasedAt = -1f;
             }
 
-            float now = Time.unscaledTime;
             if (now - _openedAt < ButtonCooldown)
             {
                 return;
             }
 
-            if (hovered != null && _touchReady)
+            if (hovered != null && _touchReady && now >= _nextPressAt)
             {
                 _touchReady = false;
-                if (now < _nextPressAt)
-                {
-                    return;
-                }
-
-                _nextPressAt = now + (_keyboardOpen ? 0.13f : ButtonCooldown);
+                _pointerReleasedAt = -1f;
+                _nextPressAt = now + (_keyboardOpen
+                    ? KeyboardPressCooldown : MenuPressCooldown);
                 if (pointerController.isValid)
                 {
                     pointerController.SendHapticImpulse(0, 0.18f, 0.04f);
@@ -563,6 +585,7 @@ namespace FuckAllCheatersMenu
             _open = open;
             _root.SetActive(false);
             _touchReady = false;
+            _pointerReleasedAt = -1f;
             _openedAt = Time.unscaledTime;
         }
 
@@ -603,6 +626,7 @@ namespace FuckAllCheatersMenu
         private void ResetNavigationTouch()
         {
             _touchReady = false;
+            _pointerReleasedAt = -1f;
             _openedAt = Time.unscaledTime;
         }
 
