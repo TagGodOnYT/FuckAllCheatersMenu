@@ -304,38 +304,11 @@ namespace FuckAllCheatersMenu
         // Never label a player as having crashed, shut down, or cheated.
         internal void RemotePlayerDeparted(RemoteDepartureEvidence departure)
         {
-            // Only responsive, far-from-known-exit departures arrive here.
-            // Preserve a manual review path without asserting cheating.
-            bool coverageKnown = departure.HasLocationCoverage;
-            bool activityKnown = departure.WasResponsiveAtDeparture;
-            string kind = !coverageKnown || !activityKnown
-                ? "UNCLASSIFIED_DEPARTURE"
-                : departure.StaffJoinedSecondsAgo.HasValue
-                    ? "POSSIBLE_ANTI_STAFF_EXIT" : "POSSIBLE_MOD_MENU_EXIT";
-            string details = "Responsive departure; " +
-                "exit " + (departure.ExitTriggerCount > 0
-                    ? departure.NearestExitMeters.ToString("F1", CultureInfo.InvariantCulture) + "m"
-                    : "unknown") +
-                "; computer " + (departure.ComputerCount > 0
-                    ? departure.NearestComputerMeters.ToString("F1", CultureInfo.InvariantCulture) + "m"
-                    : "unknown") +
-                "; " + (!coverageKnown ? "map exit coverage incomplete; " : "") +
-                (!activityKnown ? "network/pose activity uncertain; " : "") +
-                "cause unverified" +
-                (departure.StaffJoinedSecondsAgo.HasValue
-                    ? "; verified staff arrived " +
-                      departure.StaffJoinedSecondsAgo.Value.ToString("F1", CultureInfo.InvariantCulture) +
-                      "s earlier" : "");
-
-            if (_reviews.Offer(kind, departure.UserId, departure.PlayerName,
-                details, null, departure.RoomCode) && _visualAlerts)
-            {
-                _hud.Show(!coverageKnown || !activityKnown ? "Departure context unknown"
-                        : departure.StaffJoinedSecondsAgo.HasValue
-                            ? "Possible anti-staff departure" : "Possible unusual exit",
-                    Safe(departure.PlayerName, 20) + " | REVIEW NEEDED, not verified", false);
-            }
-
+            // A leave callback cannot distinguish a regular menu exit from
+            // a mod-triggered leave. Not being near a computer is ordinary.
+            // Preserve optional diagnostic data but never queue a suspected
+            // cheating case, send a notification or mark the player.
+            const string kind = "UNCLASSIFIED_DEPARTURE";
             if (!_saveEvidence.Value)
             {
                 return;
@@ -366,9 +339,9 @@ namespace FuckAllCheatersMenu
                 AppendMassTagString(json, "responsivenessSource",
                     departure.ResponsivenessSource);
                 AppendMassTagString(json, "limitations",
-                    "Observed serialized state updates continued until shortly before " +
-                    "the Photon leave callback. This cannot distinguish normal Leave Room " +
-                    "from a mod-triggered exit, or determine the reason for departure.");
+                    "A recent remote network/pose sample and a Photon leave callback " +
+                    "cannot distinguish normal Leave Room, headset disconnect, crash, " +
+                    "or mod-triggered exit. Distance from terminals is context only.");
                 json.Append(",\"actorNumber\":");
                 json.Append(departure.ActorNumber.ToString(CultureInfo.InvariantCulture));
                 json.Append(",\"becameInactive\":");
@@ -392,6 +365,11 @@ namespace FuckAllCheatersMenu
                 json.Append(departure.ExitTriggerCount.ToString(CultureInfo.InvariantCulture));
                 json.Append(",\"computerCount\":");
                 json.Append(departure.ComputerCount.ToString(CultureInfo.InvariantCulture));
+                json.Append(",\"computerComponentAvailable\":");
+                json.Append(departure.ComputerComponentAvailable ? "true" : "false");
+                json.Append(",\"exitComponentAvailable\":");
+                json.Append(departure.ExitComponentAvailable ? "true" : "false");
+                AppendMassTagString(json, "locationLookup", "unity_component_discovery");
                 AppendNullableDepartureSeconds(json, "lastPositionAgeSeconds",
                     departure.PositionAgeSeconds);
                 AppendNullableDepartureSeconds(json, "distanceToExitMeters",
@@ -430,7 +408,7 @@ namespace FuckAllCheatersMenu
                 readable.AppendLine("Classification: " + departure.Classification);
                 readable.AppendLine("Cause        : UNKNOWN (normal exit vs mod-triggered exit)");
                 readable.AppendLine("Observed activity: " + departure.ResponsivenessSource);
-                readable.AppendLine("State stream : recent activity observed (not crash proof)");
+                readable.AppendLine("State stream : unverified activity (not crash proof)");
                 readable.AppendLine("Last pose age: " +
                     FormatDepartureSeconds(departure.PositionAgeSeconds));
                 readable.AppendLine("Exit distance: " +
@@ -439,6 +417,10 @@ namespace FuckAllCheatersMenu
                     FormatDepartureSeconds(departure.NearestComputerMeters).Replace(" s", " m"));
                 readable.AppendLine("Known exits : " + departure.ExitTriggerCount +
                     " | known computers: " + departure.ComputerCount);
+                readable.AppendLine("Lookup       : Unity component types | exits " +
+                    (departure.ExitComponentAvailable ? "found" : "missing") +
+                    " | terminals " +
+                    (departure.ComputerComponentAvailable ? "found" : "missing"));
                 readable.AppendLine("Near exit/PC: " + departure.NearExit +
                     " / " + departure.NearComputer);
                 readable.AppendLine("Verified staff joined: " +
