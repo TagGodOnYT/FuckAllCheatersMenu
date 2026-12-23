@@ -142,6 +142,11 @@ namespace FuckAllCheatersMenu
                         !string.IsNullOrEmpty(report.ReportId) &&
                         seen.Add(report.ReportId))
                     {
+                        // Ground the index path in the actual existing file,
+                        // not a possibly stale path embedded in its JSON.
+                        string parent = Path.GetDirectoryName(file) ?? _root;
+                        report.RelativeDirectory = Path.GetRelativePath(_root, parent)
+                            .Replace('\\', '/');
                         rebuilt.Reports.Add(ToIndexEntry(report));
                     }
                 }
