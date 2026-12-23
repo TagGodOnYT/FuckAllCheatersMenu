@@ -203,8 +203,8 @@ not yet validated.
 - Implemented in source: a **QWERTY keyboard panel** replacing the side page
   while editing, retaining the original wrist navigation.
 - Implemented in source: multiline preview and character count, Shift,
-  numbers/symbols, Space, Backspace, two-press Clear, Cancel and Done.
-  Long-press delete is not implemented; Cancel and Done preserve the note.
+  numbers/symbols, Space, period, tap-to-backspace and one-second hold-to-erase,
+  Cancel and Done. Both Cancel and Done preserve the note.
 - Provide large tactile keys and opposite-hand fingertip interaction;
   include touch debouncing, haptic feedback where supported, and safe
   positioning relative to the headset/controller without blocking gameplay.
@@ -217,8 +217,8 @@ not yet validated.
 - VR test QWERTY accuracy, accidental touches, legibility, panel placement,
   scaled players, and Oculus Air Link + SteamVR input.
 
-These are **roadmap goals only**; no gameplay or menu implementation has
-been changed.
+These are a mix of source-implemented UI features and remaining in-headset
+validation tasks. The keyboard is implemented but has not been VR-validated.
 
 ## Research decision (2026-12-22): mass tagging, room anomalies and attribution
 
