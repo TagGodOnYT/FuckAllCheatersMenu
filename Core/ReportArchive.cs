@@ -270,7 +270,8 @@ namespace FuckAllCheatersMenu
             {
                 // Avoid collisions between IDs that sanitize to the same
                 // Windows filename, without ever including path separators.
-                byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(value ?? ""));
+                using SHA256 sha = SHA256.Create();
+                byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(value ?? ""));
                 cleaned = cleaned.Substring(0, Math.Min(cleaned.Length, Math.Max(1, length - 9))) +
                     "_" + BitConverter.ToString(hash, 0, 4).Replace("-", "").ToLowerInvariant();
             }
