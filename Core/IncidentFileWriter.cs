@@ -22,11 +22,13 @@ namespace FuckAllCheatersMenu
         // Explicit manual reports have their own non-dropping queue. The
         // regular auto-evidence queue remains bounded to avoid floods.
         private readonly ConcurrentQueue<ReportArchive.Report> _manualReports = new();
+        private readonly ConcurrentQueue<ClipArchiveResult> _clipUpdates = new();
         private readonly ReportArchive _archive;
         private readonly AutoResetEvent _signal = new(false);
         private readonly Thread _worker;
         private int _queued;
         private int _manualPending;
+        private int _clipPending;
         private int _stopping;
         private int _writtenJson;
         private int _dropped;
@@ -54,6 +56,8 @@ namespace FuckAllCheatersMenu
 
         public int WrittenJsonCount => Volatile.Read(ref _writtenJson);
         public int DroppedCount => Volatile.Read(ref _dropped);
+        internal Action<ReportArchive.Report>? OnReportArchived;
+        internal Action<ClipArchiveResult, bool, string>? OnClipUpdated;
 
         public IncidentFileWriter(string tsvPath, string jsonPath, string reportsRoot)
         {
@@ -99,6 +103,18 @@ namespace FuckAllCheatersMenu
             _signal.Set();
         }
 
+        internal void EnqueueClipUpdate(ClipArchiveResult result)
+        {
+            if (Volatile.Read(ref _stopping) != 0)
+            {
+                return;
+            }
+
+            Interlocked.Increment(ref _clipPending);
+            _clipUpdates.Enqueue(result);
+            _signal.Set();
+        }
+
         public string? TakeError()
         {
             return Interlocked.Exchange(ref _error, null);
@@ -125,13 +141,15 @@ namespace FuckAllCheatersMenu
         private void WriteLoop()
         {
             while (Volatile.Read(ref _stopping) == 0 ||
-                Volatile.Read(ref _queued) > 0 || Volatile.Read(ref _manualPending) > 0)
+                Volatile.Read(ref _queued) > 0 || Volatile.Read(ref _manualPending) > 0 ||
+                Volatile.Read(ref _clipPending) > 0)
             {
                 // Sleep until a real incident is queued or shutdown occurs.
                 // The previous 200 ms polling loop created fresh StringBuilders
                 // even when no evidence was being written.
                 if (Volatile.Read(ref _queued) == 0 &&
                     Volatile.Read(ref _manualPending) == 0 &&
+                    Volatile.Read(ref _clipPending) == 0 &&
                     Volatile.Read(ref _stopping) == 0)
                 {
                     _signal.WaitOne();
@@ -216,11 +234,51 @@ namespace FuckAllCheatersMenu
                     try
                     {
                         _archive.Save(report);
+                        // Called after a successful durable folder + index
+                        // save, so OBS can safely copy video into the folder.
+                        try
+                        {
+                            OnReportArchived?.Invoke(report);
+                        }
+                        catch (Exception error)
+                        {
+                            Interlocked.CompareExchange(ref _error,
+                                "OBS dispatch: " + error.Message, null);
+                        }
                     }
                     catch (Exception error)
                     {
                         Interlocked.CompareExchange(ref _error,
                             "Manual report archive: " + error.Message, null);
+                    }
+                }
+
+                int clipUpdates = 0;
+                while (clipUpdates++ < 16 &&
+                    _clipUpdates.TryDequeue(out ClipArchiveResult update))
+                {
+                    Interlocked.Decrement(ref _clipPending);
+                    bool success = false;
+                    string errorText = "";
+                    try
+                    {
+                        _archive.UpdateClip(update);
+                        success = true;
+                    }
+                    catch (Exception error)
+                    {
+                        errorText = error.Message;
+                        Interlocked.CompareExchange(ref _error,
+                            "OBS clip archive: " + errorText, null);
+                    }
+
+                    try
+                    {
+                        OnClipUpdated?.Invoke(update, success, errorText);
+                    }
+                    catch (Exception)
+                    {
+                        // Diagnostic callback cannot break disk writer.
                     }
                 }
             }
