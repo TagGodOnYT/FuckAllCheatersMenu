@@ -10,6 +10,7 @@
 | --- | --- |
 | Case offers, manual decisions and JSONL event serialization | [`Core/IncidentReviewQueue.cs`](../Core/IncidentReviewQueue.cs) |
 | Bounded asynchronous file writing and rotation | [`Core/IncidentFileWriter.cs`](../Core/IncidentFileWriter.cs) |
+| Per-user report folders and search index | [`Core/ReportArchive.cs`](../Core/ReportArchive.cs) |
 | Structured observations and formatting | [`Core/LocalIncidentReports.cs`](../Core/LocalIncidentReports.cs), [`Modules/SafetyEvidence.cs`](../Modules/SafetyEvidence.cs) |
 | Persisting "reported locally" user marks | [`Core/LocalUserReports.cs`](../Core/LocalUserReports.cs) |
 | Case screens and the existing notes keyboard | [`WristMenu.cs`](../WristMenu.cs): `OpenReviewList`, `OpenReviewCase`, `OpenReviewKeyboard`, `OpenReviewDecision` |
@@ -20,28 +21,68 @@
 
 A `MOVEMENT_ANOMALY`, `ANTICHEAT_SIGNAL` or manual gun selection can offer a **review candidate**, which is not a cheating verdict. `HOME > Incident Review` displays up to **24** pending candidates, deduplicated per player ID and kind for the running session.
 
-The current case detail page has **Type Review Note**, **Confirm (manual)**, **Report Locally**, and **Dismiss**. Each decision goes through an independent **YES / NO** screen.
+The case detail page has **Type Review Note**, **Report Locally**, and **Dismiss**. The latter two require independent **YES / NO** confirmation.
 
-- **Confirm (manual)** currently saves `confirmed_by_user` with the note and closes the case; it does **not** apply the yellow report marking.
-- **Report Locally** saves `reported_locally`, closes the case, and applies a client-local mark for that user ID.
-- **Dismiss** saves `dismissed_by_user` and closes the case.
-- The local text/JSON record distinguishes those decisions and sets `officialGameReportSent` to `false`.
-
-**Important known UX problem:** Users can mistake **Confirm (manual)** for the confirmation stage of Report Locally. The roadmap calls for removing the top-level Confirm (manual) *only*; keep the Report Locally and Dismiss confirmation/cancel steps. These are **not implemented yet**.
+- **Report Locally** saves an immutable `reported_locally` review event, applies a local-only marker, and queues a new dedicated report folder under the Gorilla Tag root.
+- **Dismiss** saves `dismissed_by_user` in the existing review audit log but does not create a per-player report folder.
+- Both leave `officialGameReportSent` as `false`. Neither action independently proves cheating.
 
 **Case history recovery (planned):** Provide a reviewable history of previously manually confirmed records with preserved notes and identifiers; allow an explicitly confirmed **Mark Reported Locally** amendment. Append a linked audit event using the existing `reviewId`, rather than rewriting, deleting or double-counting the original JSONL. Read existing files and their `.previous` rotation when present; do not promise full history if old files are gone.
 
 ## Notes input (current vs planned)
 
-**Current:** `WristMenu.OpenReviewKeyboard` uses a 7-buttons-per-page list of A–Z, 0–9, Space, Delete, Clear and Done. Up to **140** characters can be entered. Desktop input through `Input.inputString` is read **only when that special keyboard is open** if the legacy input path is available. Notes are isolated when switching between cases, to avoid attaching one player's note to another player.
+**Current:** `WristMenu.OpenReviewKeyboard` is a touchable **QWERTY** keyboard with Shift, number/symbol layouts, presets, live preview, tap-delete and a one-second hold-to-clear. Notes are limited to **140** characters. Optional desktop input is read only while the note editor is open. Drafts are kept distinct per case. See [VR UI](VR_UI.md).
 
-**Planned:** Replace the paginated character list with a separately positioned, large touchable **QWERTY** keyboard, full preview, Shift/number layouts, Backspace, Space, safe Clear, Done/Cancel, and desktop fallback. Keep draft notes safe on accidental close and preserve the existing cap until deliberately changed. See [roadmap](ROADMAP.md).
+## Dedicated Reports folder (source implementation, December 23, 2026)
+
+Each explicit **Report Locally** confirmation creates a unique folder under
+`<Gorilla Tag game root>/Reports` using **local** calendar date and 24-hour
+hour (`YYYY-MM-DD/HH`). `Index.json` lists every reported user ID, report
+ID, room code, reason, UTC timestamp, and a path relative to `Reports`.
+Each folder contains `Info.txt` (quick human review) and `Info.json`
+(original identifiers, user note, detection time, decision, local timestamp
+with time-zone offset and UTC timestamp). The extra case folder means multiple
+reports against the same user in the same hour **never overwrite each other**.
+
+Example:
+
+```text
+Gorilla Tag/
+└── Reports/
+    ├── Index.json
+    └── 2026-12-23/
+        └── 12/
+            └── USERID123/
+                └── 120801123_abcdef123456/
+                    ├── Info.txt
+                    └── Info.json
+```
+
+The archive shares the existing background writer but uses its own
+non-dropping queue for **explicit manual reports**. All disk access, archive
+creation, and atomic `Index.json` replacement occur off Unity's render
+thread. The index can be reconstructed from per-report `Info.json` files
+if missing or malformed. Old `BepInEx/FACM-Reports.*` files are **not moved,
+deleted or imported**. Ordinary detector observations and dismissals do not
+create user folders. Manual report folders are created independently of the
+Save Local Evidence toggle.
+
+**Video status:** Each `Info.json` reserves a suggested filename in the form
+`USERID_YYYYMMDD_HHMMSS_note` and says `clipStatus: not_captured` and
+`clipFile: ""`. **No video is fabricated**. Once a Medal clip integration
+exists, it must copy the actual captured video into the matching report
+folder and update both the report and index; preserve the recorder's actual
+video container (usually MP4; MKV only if really encoded as MKV). Never
+rename an MP4 to MKV or move the source out of Medal's library.
 
 ## Evidence formats and privacy
 
 | Local file | Purpose |
 | --- | --- |
-| `BepInEx/FACM-Reports.jsonl` | Line-delimited structured incidents and manual review events (`facm.manualReview.v1`) |
+| `Reports/Index.json` (game root) | JSON index of explicitly reported users, their report IDs, and relative folder locations |
+| `Reports/YYYY-MM-DD/HH/UserID/HHmmssfff_ReportID/Info.txt` | Human-readable individual local report |
+| `Reports/YYYY-MM-DD/HH/UserID/HHmmssfff_ReportID/Info.json` | Machine-readable individual local report (`facm.localReport.v1`) |
+| `BepInEx/FACM-Reports.jsonl` | Existing line-delimited observations and manual review audit events (`facm.manualReview.v1`) |
 | `BepInEx/FACM-Reports.txt` | Readable companion blocks including **MANUAL REVIEW**, timestamps, player, user ID, room, reason, note and decision |
 | `BepInEx/FACM-Evidence.tsv` | Tab-separated safety evidence: `UTC, Kind, UserID, Player, Reason, RoomCode` |
 
