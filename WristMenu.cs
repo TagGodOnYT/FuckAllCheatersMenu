@@ -14,6 +14,8 @@ namespace FuckAllCheatersMenu
         private const float FingertipOffset = 0.012f;
         private const float ButtonCooldown = 0.2f;
         private const float ProfileRefreshInterval = 0.2f;
+        private const int ReviewNoteLimit = 140;
+        private const float KeyboardCenterX = 735f;
         private readonly GameObject _root;
         private readonly Transform _pointer;
         private readonly Canvas _canvas;
@@ -37,6 +39,23 @@ namespace FuckAllCheatersMenu
         private readonly Text _sideText;
         private readonly Text _profileStatusText;
         private readonly PhysicalButton[] _buttons;
+        private readonly List<PhysicalButton> _keyboardButtons = new List<PhysicalButton>();
+        private readonly List<PhysicalButton> _keyboardCharacters = new List<PhysicalButton>();
+        private readonly List<PhysicalButton> _keyboardPresets = new List<PhysicalButton>();
+        private readonly List<Text> _keyboardLabels = new List<Text>();
+        private GameObject _keyboardPanel = null!;
+        private Text _keyboardPreview = null!;
+        private Text _keyboardCounter = null!;
+        private PhysicalButton _keyboardShiftKey = null!;
+        private PhysicalButton _keyboardNumbersKey = null!;
+        private PhysicalButton _keyboardClearKey = null!;
+        private PhysicalButton _keyboardModTab = null!;
+        private PhysicalButton _keyboardRacismTab = null!;
+        private bool _keyboardOpen;
+        private bool _keyboardShift = true;
+        private bool _keyboardSymbols;
+        private bool _keyboardClearArmed;
+        private int _keyboardPresetCategory;
         private readonly ModuleManager _modules;
         private readonly LocalDiagnostics _diagnostics;
         private readonly LocalMenuSettings _settings;
@@ -51,7 +70,11 @@ namespace FuckAllCheatersMenu
         private IncidentReviewQueue.Case? _reviewCase;
         private string _reviewNote = "";
         private int _reviewSeenRevision = -1;
-        private static readonly string ReviewKeyboard = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+        private static readonly string[] ModMenuPresets =
+        {
+            "Tag Gun", "Speed Boost", "Platforms", "Tag All", "Crasher", "Mod Menu"
+        };
+        private static readonly string[] RacismPresets = { "Slurs", "Hate Speech" };
         private MenuCategory? _category;
         private MenuEntry[] _homeEntries = Array.Empty<MenuEntry>();
         private IReadOnlyList<MenuEntry> Entries => _specialEntries ?? (IReadOnlyList<MenuEntry>?)_category?.Entries ?? _homeEntries;
@@ -188,6 +211,8 @@ namespace FuckAllCheatersMenu
             pointer.GetComponent<Collider>().enabled = false;
             _pointer = pointer.transform;
             pointer.SetActive(false);
+
+            BuildReviewKeyboard(font);
         }
 
         public void Tick()
@@ -222,7 +247,7 @@ namespace FuckAllCheatersMenu
                 return;
             }
 
-            if (_specialName == "KEYBOARD" && _reviewCase != null)
+            if (_keyboardOpen && _reviewCase != null)
             {
                 PollDesktopNoteInput();
             }
@@ -310,7 +335,7 @@ namespace FuckAllCheatersMenu
                 _status.text = status;
             }
 
-            int touch = -1;
+            PhysicalButton? hovered = null;
             bool hasPointer = TryGetIndexTip(tagger, rightHandMenu, playerScale, out Vector3 tip);
             _pointer.gameObject.SetActive(hasPointer && _settings.ShowPointer);
 
@@ -318,36 +343,71 @@ namespace FuckAllCheatersMenu
             {
                 _pointer.position = tip;
                 float nearest = float.PositiveInfinity;
+                float touchRadius = PointerRadius * playerScale;
 
-                for (int i = 0; i < _buttons.Length; i++)
+                foreach (PhysicalButton button in _buttons)
                 {
-                    if (_buttons[i].Entry != null && _buttons[i].Touches(tip, PointerRadius * playerScale, out float distance) && distance < nearest)
+                    if (button.Entry != null &&
+                        button.Touches(tip, touchRadius, out float distance) &&
+                        distance < nearest)
                     {
-                        touch = i;
+                        hovered = button;
                         nearest = distance;
+                    }
+                }
+
+                if (_keyboardOpen)
+                {
+                    foreach (PhysicalButton button in _keyboardButtons)
+                    {
+                        if (button.Entry != null &&
+                            button.Touches(tip, touchRadius, out float distance) &&
+                            distance < nearest)
+                        {
+                            hovered = button;
+                            nearest = distance;
+                        }
                     }
                 }
             }
 
-            for (int i = 0; i < _buttons.Length; i++)
+            foreach (PhysicalButton button in _buttons)
             {
-                var button = _buttons[i];
-                var entry = button.Entry;
-
+                MenuEntry? entry = button.Entry;
                 if (entry == null)
                 {
                     continue;
                 }
 
-                bool touching = i == touch;
+                bool touching = ReferenceEquals(button, hovered);
                 bool? toggle = entry.IsEnabled?.Invoke();
                 Color color = touching ? CurrentAccent
                     : toggle.HasValue ? (toggle.Value ? ActiveColor : OffColor) : ButtonColor;
-
                 button.MoveCap(touching);
                 Paint(button.Renderer, color);
                 button.Label.color = LabelColor;
                 button.SetLabel(entry.Name + (toggle.HasValue ? (toggle.Value ? ": ON" : ": OFF") : ""));
+            }
+
+            if (_keyboardOpen)
+            {
+                foreach (PhysicalButton button in _keyboardButtons)
+                {
+                    MenuEntry? entry = button.Entry;
+                    if (entry == null)
+                    {
+                        continue;
+                    }
+
+                    bool touching = ReferenceEquals(button, hovered);
+                    bool? toggle = entry.IsEnabled?.Invoke();
+                    Color color = touching ? CurrentAccent
+                        : toggle.HasValue ? (toggle.Value ? ActiveColor : OffColor) : ButtonColor;
+                    button.MoveCap(touching);
+                    Paint(button.Renderer, color);
+                    button.Label.color = LabelColor;
+                    // Keyboard key labels are rebound only when the layout changes.
+                }
             }
 
             if (!hasPointer)
@@ -356,7 +416,7 @@ namespace FuckAllCheatersMenu
                 return;
             }
 
-            if (touch < 0)
+            if (hovered == null)
             {
                 _touchReady = true;
             }
@@ -367,9 +427,7 @@ namespace FuckAllCheatersMenu
                 return;
             }
 
-            int selected = touch >= 0 && _touchReady ? touch : -1;
-
-            if (selected >= 0)
+            if (hovered != null && _touchReady)
             {
                 _touchReady = false;
                 if (now < _nextPressAt)
@@ -377,14 +435,15 @@ namespace FuckAllCheatersMenu
                     return;
                 }
 
-                _nextPressAt = now + ButtonCooldown;
+                _nextPressAt = now + (_keyboardOpen ? 0.13f : ButtonCooldown);
                 if (pointerController.isValid)
                 {
                     pointerController.SendHapticImpulse(0, 0.18f, 0.04f);
                 }
+
                 try
                 {
-                    _buttons[selected].Entry?.Action();
+                    hovered.Entry?.Action();
                 }
                 catch (Exception error)
                 {
@@ -495,6 +554,7 @@ namespace FuckAllCheatersMenu
 
         private void OpenCategory(MenuCategory? category)
         {
+            HideReviewKeyboard();
             _specialEntries = null;
             _specialName = "";
             _category = category;
@@ -551,6 +611,11 @@ namespace FuckAllCheatersMenu
 
         private void OpenSpecial(string title, List<MenuEntry> entries)
         {
+            if (title != "KEYBOARD")
+            {
+                HideReviewKeyboard();
+            }
+
             _specialName = title;
             _specialEntries = entries.ToArray();
             _category = null;
@@ -726,6 +791,7 @@ namespace FuckAllCheatersMenu
 
         private void ShowSidePanel(string info)
         {
+            HideReviewKeyboard();
             _activeProfile = null;
             _profileStatusText.gameObject.SetActive(false);
             _sideText.fontSize = 14;
@@ -739,6 +805,7 @@ namespace FuckAllCheatersMenu
 
         public void HideSidePanel()
         {
+            HideReviewKeyboard();
             _activeProfile = null;
             _profileStatusText.gameObject.SetActive(false);
             _sidePanel.SetActive(false);
@@ -864,8 +931,284 @@ namespace FuckAllCheatersMenu
             OpenSpecial("REVIEW", entries);
         }
 
-        // Optional PC keyboard input while a VR review note is open.
-        // No input polling or text parsing happens during ordinary play.
+        // The physical keyboard is created once, but only becomes interactive
+        // while the review editor is open. All geometry scales with the wrist.
+        private void BuildReviewKeyboard(Font font)
+        {
+            _keyboardPanel = CreateCube("FACM QWERTY Note Keyboard",
+                new Vector3(KeyboardCenterX * 0.001f, 0f, 0.006f),
+                new Vector3(0.480f, 0.545f, 0.013f));
+            _keyboardPanel.SetActive(false);
+
+            Text title = AddText("REVIEW NOTE", 240f, 18, font);
+            title.rectTransform.anchoredPosition = new Vector2(KeyboardCenterX - 80f, 240f);
+            title.rectTransform.sizeDelta = new Vector2(275f, 27f);
+            title.fontStyle = FontStyle.Bold;
+            _keyboardLabels.Add(title);
+
+            _keyboardCounter = AddText("0 / 140", 240f, 13, font);
+            _keyboardCounter.rectTransform.anchoredPosition =
+                new Vector2(KeyboardCenterX + 177f, 240f);
+            _keyboardCounter.rectTransform.sizeDelta = new Vector2(100f, 26f);
+            _keyboardCounter.alignment = TextAnchor.MiddleRight;
+            _keyboardLabels.Add(_keyboardCounter);
+
+            _keyboardPreview = AddText("", 184f, 14, font);
+            _keyboardPreview.rectTransform.anchoredPosition =
+                new Vector2(KeyboardCenterX, 185f);
+            _keyboardPreview.rectTransform.sizeDelta = new Vector2(440f, 74f);
+            _keyboardPreview.alignment = TextAnchor.UpperLeft;
+            _keyboardPreview.resizeTextForBestFit = true;
+            _keyboardPreview.resizeTextMinSize = 10;
+            _keyboardPreview.resizeTextMaxSize = 14;
+            _keyboardLabels.Add(_keyboardPreview);
+
+            Text hint = AddText("Presets append | Clear twice to erase", -213f, 12, font);
+            hint.rectTransform.anchoredPosition = new Vector2(KeyboardCenterX, -213f);
+            hint.rectTransform.sizeDelta = new Vector2(440f, 22f);
+            hint.color = new Color32(190, 165, 181, 255);
+            _keyboardLabels.Add(hint);
+
+            _keyboardModTab = CreateKeyboardButton(KeyboardCenterX - 111f, 123f,
+                211f, 28f, font);
+            _keyboardRacismTab = CreateKeyboardButton(KeyboardCenterX + 111f, 123f,
+                211f, 28f, font);
+
+            for (int index = 0; index < 6; index++)
+            {
+                int row = index / 3;
+                int column = index % 3;
+                _keyboardPresets.Add(CreateKeyboardButton(
+                    KeyboardCenterX + (column - 1) * 144f,
+                    row == 0 ? 84f : 49f, 136f, 29f, font));
+            }
+
+            AddKeyboardRow("QWERTYUIOP", 0f, 36f, 7f, font);
+            AddKeyboardRow("ASDFGHJKL", -38f, 40f, 7f, font);
+            AddKeyboardRow("ZXCVBNM", -76f, 48f, 9f, font);
+
+            _keyboardShiftKey = CreateKeyboardButton(KeyboardCenterX - 184f,
+                -119f, 72f, 32f, font);
+            _keyboardNumbersKey = CreateKeyboardButton(KeyboardCenterX - 106f,
+                -119f, 68f, 32f, font);
+            PhysicalButton space = CreateKeyboardButton(KeyboardCenterX + 24f,
+                -119f, 171f, 32f, font);
+            PhysicalButton back = CreateKeyboardButton(KeyboardCenterX + 169f,
+                -119f, 97f, 32f, font);
+
+            _keyboardClearKey = CreateKeyboardButton(KeyboardCenterX - 147f,
+                -164f, 138f, 34f, font);
+            PhysicalButton cancel = CreateKeyboardButton(KeyboardCenterX,
+                -164f, 138f, 34f, font);
+            PhysicalButton done = CreateKeyboardButton(KeyboardCenterX + 147f,
+                -164f, 138f, 34f, font);
+
+            _keyboardShiftKey.Bind(new MenuEntry("SHIFT", () =>
+            {
+                _keyboardShift = !_keyboardShift;
+                _keyboardClearArmed = false;
+                RefreshKeyboardCharacters();
+                RefreshKeyboardPreview();
+            }, () => _keyboardShift));
+
+            _keyboardNumbersKey.Bind(new MenuEntry("123", () =>
+            {
+                _keyboardSymbols = !_keyboardSymbols;
+                _keyboardClearArmed = false;
+                RefreshKeyboardCharacters();
+                RefreshKeyboardPreview();
+            }, () => _keyboardSymbols));
+
+            space.Bind(new MenuEntry("SPACE", () => AppendNoteCharacter(' ')));
+            back.Bind(new MenuEntry("BACKSPACE", BackspaceReviewNote));
+            _keyboardClearKey.Bind(new MenuEntry("CLEAR", ConfirmClearReviewNote));
+            cancel.Bind(new MenuEntry("CANCEL", CloseReviewKeyboard));
+            done.Bind(new MenuEntry("DONE", CloseReviewKeyboard));
+
+            // Hide the keys until an actual review note is being edited.
+            HideReviewKeyboard();
+        }
+
+        private PhysicalButton CreateKeyboardButton(float x, float y,
+            float width, float height, Font font)
+        {
+            PhysicalButton button = CreateButton(x, y, width, height, font);
+            _keyboardButtons.Add(button);
+            button.Bind(null);
+            return button;
+        }
+
+        private void AddKeyboardRow(string keys, float y,
+            float width, float spacing, Font font)
+        {
+            float totalWidth = keys.Length * width + (keys.Length - 1) * spacing;
+            float firstX = KeyboardCenterX - totalWidth * 0.5f + width * 0.5f;
+            for (int i = 0; i < keys.Length; i++)
+            {
+                _keyboardCharacters.Add(CreateKeyboardButton(
+                    firstX + i * (width + spacing), y, width, 31f, font));
+            }
+        }
+
+        private void RefreshKeyboardCharacters()
+        {
+            // Preserve the QWERTY row lengths when switching to numbers.
+            string keys = _keyboardSymbols
+                ? "1234567890@#$%&-+()?!/:'.,"
+                : "QWERTYUIOPASDFGHJKLZXCVBNM";
+            for (int i = 0; i < _keyboardCharacters.Count; i++)
+            {
+                char character = keys[i];
+                if (!_keyboardSymbols && !_keyboardShift)
+                {
+                    character = char.ToLowerInvariant(character);
+                }
+
+                char typed = character;
+                _keyboardCharacters[i].Bind(new MenuEntry(
+                    typed.ToString(), () => AppendNoteCharacter(typed)));
+            }
+
+            _keyboardShiftKey.SetLabel(_keyboardShift ? "SHIFT ON" : "SHIFT");
+            _keyboardNumbersKey.SetLabel(_keyboardSymbols ? "ABC" : "123");
+        }
+
+        private void RefreshKeyboardPresets()
+        {
+            _keyboardModTab.Bind(new MenuEntry("MOD MENU", () =>
+            {
+                _keyboardPresetCategory = 0;
+                _keyboardClearArmed = false;
+                RefreshKeyboardPresets();
+                RefreshKeyboardPreview();
+            }, () => _keyboardPresetCategory == 0));
+
+            _keyboardRacismTab.Bind(new MenuEntry("RACISM", () =>
+            {
+                _keyboardPresetCategory = 1;
+                _keyboardClearArmed = false;
+                RefreshKeyboardPresets();
+                RefreshKeyboardPreview();
+            }, () => _keyboardPresetCategory == 1));
+
+            string[] values = _keyboardPresetCategory == 0
+                ? ModMenuPresets : RacismPresets;
+            for (int i = 0; i < _keyboardPresets.Count; i++)
+            {
+                if (i >= values.Length)
+                {
+                    _keyboardPresets[i].Bind(null);
+                    continue;
+                }
+
+                string value = values[i];
+                string note = _keyboardPresetCategory == 0
+                    ? (value == "Mod Menu" ? "Mod Menu" : "Mod Menu: " + value)
+                    : "Racism: " + value;
+                _keyboardPresets[i].Bind(new MenuEntry(value, () => AppendNotePreset(note)));
+            }
+        }
+
+        private void AppendNoteCharacter(char character)
+        {
+            if (_reviewNote.Length >= ReviewNoteLimit)
+            {
+                _modules.Status = "Review notes limited to 140 characters";
+                return;
+            }
+
+            _keyboardClearArmed = false;
+            _reviewNote += character;
+            RefreshKeyboardPreview();
+        }
+
+        private void AppendNotePreset(string note)
+        {
+            string separator = _reviewNote.Length == 0 ||
+                _reviewNote.EndsWith(" ", StringComparison.Ordinal) ? "" : "; ";
+            if (_reviewNote.Length + separator.Length + note.Length > ReviewNoteLimit)
+            {
+                _modules.Status = "Not enough room for note preset";
+                return;
+            }
+
+            _keyboardClearArmed = false;
+            _reviewNote += separator + note;
+            RefreshKeyboardPreview();
+        }
+
+        private void BackspaceReviewNote()
+        {
+            _keyboardClearArmed = false;
+            if (_reviewNote.Length > 0)
+            {
+                _reviewNote = _reviewNote.Substring(0, _reviewNote.Length - 1);
+            }
+
+            RefreshKeyboardPreview();
+        }
+
+        private void ConfirmClearReviewNote()
+        {
+            if (!_keyboardClearArmed)
+            {
+                _keyboardClearArmed = true;
+                _modules.Status = "Tap CLEAR AGAIN to erase note";
+            }
+            else
+            {
+                _keyboardClearArmed = false;
+                _reviewNote = "";
+            }
+
+            RefreshKeyboardPreview();
+        }
+
+        private void RefreshKeyboardPreview()
+        {
+            if (!_keyboardOpen)
+            {
+                return;
+            }
+
+            _keyboardCounter.text = _reviewNote.Length + " / " + ReviewNoteLimit;
+            _keyboardPreview.text = _reviewNote.Length == 0
+                ? "(Empty note)\nTap a preset or type a custom note."
+                : _reviewNote;
+            _sideText.text = "REVIEW NOTE\n\n" +
+                (_reviewNote.Length == 0 ? "(empty)" : _reviewNote);
+            _keyboardClearKey.SetLabel(_keyboardClearArmed ? "CLEAR AGAIN" : "CLEAR");
+        }
+
+        private void CloseReviewKeyboard()
+        {
+            HideReviewKeyboard();
+            OpenReviewCase(_reviewCase);
+        }
+
+        private void HideReviewKeyboard()
+        {
+            _keyboardOpen = false;
+            if (_keyboardPanel == null)
+            {
+                return;
+            }
+
+            _keyboardPanel.SetActive(false);
+            foreach (Text label in _keyboardLabels)
+            {
+                label.gameObject.SetActive(false);
+            }
+
+            foreach (PhysicalButton button in _keyboardButtons)
+            {
+                button.Bind(null);
+            }
+
+            _keyboardClearArmed = false;
+        }
+
+        // Optional PC typing is available only while the note editor is open.
         private void PollDesktopNoteInput()
         {
             string typed;
@@ -875,12 +1218,6 @@ namespace FuckAllCheatersMenu
             }
             catch (InvalidOperationException)
             {
-                // The old Input Manager may be disabled by the game.
-                return;
-            }
-
-            if (string.IsNullOrEmpty(typed))
-            {
                 return;
             }
 
@@ -888,24 +1225,18 @@ namespace FuckAllCheatersMenu
             {
                 if (character == '\b')
                 {
-                    if (_reviewNote.Length > 0)
-                    {
-                        _reviewNote = _reviewNote.Substring(0, _reviewNote.Length - 1);
-                    }
+                    BackspaceReviewNote();
                 }
                 else if (character == '\r' || character == '\n')
                 {
-                    OpenReviewCase(_reviewCase);
+                    CloseReviewKeyboard();
                     return;
                 }
-                else if (!char.IsControl(character) && _reviewNote.Length < 140)
+                else if (!char.IsControl(character))
                 {
-                    _reviewNote += character;
+                    AppendNoteCharacter(character);
                 }
             }
-
-            _sideText.text = "REVIEW NOTE\n\n" +
-                (_reviewNote.Length == 0 ? "(empty)" : _reviewNote);
         }
 
         private void OpenReviewKeyboard()
@@ -916,44 +1247,75 @@ namespace FuckAllCheatersMenu
                 return;
             }
 
-            var entries = new List<MenuEntry>();
-            foreach (char character in ReviewKeyboard)
+            _keyboardSymbols = false;
+            _keyboardShift = true;
+            _keyboardClearArmed = false;
+            _keyboardPresetCategory = 0;
+
+            ShowSidePanel("REVIEW NOTE\n\n" +
+                (_reviewNote.Length == 0 ? "(empty)" : _reviewNote));
+            OpenSpecial("KEYBOARD", new List<MenuEntry>
             {
-                char typed = character;
-                entries.Add(new MenuEntry(typed.ToString(), () =>
-                {
-                    if (_reviewNote.Length < 140)
-                    {
-                        _reviewNote += typed;
-                        _sideText.text = "REVIEW NOTE\n\n" + _reviewNote;
-                    }
-                }));
+                new MenuEntry("Close QWERTY", CloseReviewKeyboard)
+            });
+
+            _keyboardOpen = true;
+            _keyboardPanel.SetActive(true);
+            foreach (Text label in _keyboardLabels)
+            {
+                label.gameObject.SetActive(true);
             }
 
-            entries.Add(new MenuEntry("Space", () =>
+            _keyboardShiftKey.Bind(new MenuEntry("SHIFT", () =>
             {
-                if (_reviewNote.Length < 140)
-                {
-                    _reviewNote += " ";
-                    _sideText.text = "REVIEW NOTE\n\n" + _reviewNote;
-                }
-            }));
-            entries.Add(new MenuEntry("Delete", () =>
+                _keyboardShift = !_keyboardShift;
+                _keyboardClearArmed = false;
+                RefreshKeyboardCharacters();
+                RefreshKeyboardPreview();
+            }, () => _keyboardShift));
+
+            _keyboardNumbersKey.Bind(new MenuEntry("123", () =>
             {
-                if (_reviewNote.Length > 0)
-                {
-                    _reviewNote = _reviewNote.Substring(0, _reviewNote.Length - 1);
-                    _sideText.text = "REVIEW NOTE\n\n" + _reviewNote;
-                }
-            }));
-            entries.Add(new MenuEntry("Clear Note", () =>
-            {
-                _reviewNote = "";
-                _sideText.text = "REVIEW NOTE\n\n(empty)";
-            }));
-            entries.Add(new MenuEntry("Done", () => OpenReviewCase(_reviewCase)));
-            OpenSpecial("KEYBOARD", entries);
+                _keyboardSymbols = !_keyboardSymbols;
+                _keyboardClearArmed = false;
+                RefreshKeyboardCharacters();
+                RefreshKeyboardPreview();
+            }, () => _keyboardSymbols));
+
+            // Keyboard action buttons remain bound when rebuilding the modal.
+            // Rebinding here avoids retaining stale delegates after closing.
+            BindKeyboardActions();
+            RefreshKeyboardCharacters();
+            RefreshKeyboardPresets();
+            RefreshKeyboardPreview();
         }
+
+        private void BindKeyboardActions()
+        {
+            // Physical key objects are retained so opening notes never
+            // allocates meshes or UI controls.
+            foreach (PhysicalButton button in _keyboardButtons)
+            {
+                if (button == _keyboardShiftKey || button == _keyboardNumbersKey ||
+                    button == _keyboardModTab || button == _keyboardRacismTab ||
+                    _keyboardCharacters.Contains(button) || _keyboardPresets.Contains(button))
+                {
+                    continue;
+                }
+
+                // Action keys are registered once in their layout. Their
+                // bindings are re-established below using a stable index.
+            }
+
+            // Indices: two tabs, six presets, 26 characters, four controls,
+            // then Clear, Cancel and Done.
+            _keyboardButtons[36].Bind(new MenuEntry("SPACE", () => AppendNoteCharacter(' ')));
+            _keyboardButtons[37].Bind(new MenuEntry("BACKSPACE", BackspaceReviewNote));
+            _keyboardButtons[38].Bind(new MenuEntry("CLEAR", ConfirmClearReviewNote));
+            _keyboardButtons[39].Bind(new MenuEntry("CANCEL", CloseReviewKeyboard));
+            _keyboardButtons[40].Bind(new MenuEntry("DONE", CloseReviewKeyboard));
+        }
+
 
         private void OpenReviewDecision(bool confirmed, bool reportLocally = false)
         {
@@ -1068,11 +1430,17 @@ namespace FuckAllCheatersMenu
             Paint(_bodyRenderer, BodyColor);
             Paint(_headerRenderer, CurrentAccent);
             Paint(_sideRenderer, BodyColor);
+            Paint(_keyboardPanel.GetComponent<Renderer>(), BodyColor);
             Paint(_pointer.GetComponent<Renderer>(), LabelColor);
 
             for (int i = 0; i < _buttons.Length; i++)
             {
                 Paint(_buttons[i].Renderer, ButtonColor);
+            }
+
+            foreach (PhysicalButton button in _keyboardButtons)
+            {
+                Paint(button.Renderer, ButtonColor);
             }
 
             var mesh = _bodyRenderer.GetComponent<MeshFilter>().sharedMesh;
