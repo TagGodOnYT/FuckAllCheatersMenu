@@ -139,6 +139,25 @@ If **Player B sent an unusual event shortly before the anomaly**, store **"possi
 
 Distinguish **no visible movement** from **no new serialized rig state**. A player can stand perfectly still while continuing to send valid pose updates. A frozen rig can also result from an application stall, headset interruption, lost/reordered packets or delayed serialization. One second is a research observation window, **not** proof of ghost mode or 1,000 ms ping. Correlate updates with independent, successfully processed game interactions, and validate in consenting private test rooms.
 
+## December 23 observer refinements (source only)
+
+The latest disconnect implementation accepts **recent PUN state events**
+or **recent changes to the sampled remote rig pose** as activity. When
+neither exists, a visible remote rig immediately before leaving can
+produce only an **UNCLASSIFIED_DEPARTURE** review case, not a mod-menu
+or anti-staff claim. Likewise, unknown map exit/computer coverage produces
+an unclassified review case rather than being silently discarded or
+mistaken for a verified absence of legal exits. Players marked inactive
+and departures with neither recent pose nor recent state are ignored.
+This is still not a proof of crash-free departure.
+
+The movement observer now samples once per rendered frame when possible
+(5ms minimum gap) and checks 0.15 seconds of sustained excess speed.
+A separate single-interval check flags horizontal displacement of at
+least 2 meters at over 70 m/s or triple the movement allowance,
+whichever is greater. Legal map teleports, lag and network interpolation
+remain potential counterexamples. Every finding is **unverified**.
+
 ## Proximity-aware departures and staff arrival (v0.8.28, source only)
 
 The `DisconnectObserver` passively watches incoming Photon RPC (200) and
