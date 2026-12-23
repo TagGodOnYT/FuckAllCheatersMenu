@@ -46,8 +46,8 @@ namespace FuckAllCheatersMenu
             _safety!.Reviews.OnUserReported = id => _localUserReports.Mark(id);
             _modules.AddModule(_localUserReports);
             _reportMonitor = new AntiCheatMonitor(message => Logger.LogInfo(message));
-            _reportMonitor.OnAntiCheatSignal = (id, name, reason, count, reasonSpecific) =>
-                _safety?.AntiCheatSignal(id, name, reason, count, reasonSpecific);
+            _reportMonitor.OnAntiCheatSignal = (id, name, reason, count, totalCount, reasonSpecific) =>
+                _safety?.AntiCheatSignal(id, name, reason, count, totalCount, reasonSpecific);
             _nameplates = new PlayerNameplates(_reportMonitor, _localUserReports);
             _modules.AddModule(_reportMonitor);
             _modules.AddModule(_nameplates);
@@ -94,7 +94,8 @@ namespace FuckAllCheatersMenu
 
         private void CreateMenu()
         {
-            _menu = new WristMenu(_modules, _diagnostics, _settings, _safety!.Reviews, _recentRooms!, message => Logger.LogInfo(message));
+            _menu = new WristMenu(_modules, _diagnostics, _settings, _safety!.Reviews,
+                _recentRooms!, _reportMonitor!, _localUserReports!, message => Logger.LogInfo(message));
         }
 
         private void OnDestroy()
