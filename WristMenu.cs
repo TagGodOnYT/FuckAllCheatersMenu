@@ -153,8 +153,8 @@ namespace FuckAllCheatersMenu
 
             // Separate status text keeps PLAYER LEFT red without enabling
             // rich-text markup in player names or incident details.
-            _profileStatusText = AddText("PLAYER LEFT", -124f, 17, font);
-            _profileStatusText.rectTransform.anchoredPosition = new Vector2(306f, -124f);
+            _profileStatusText = AddText("PLAYER LEFT", -139f, 14, font);
+            _profileStatusText.rectTransform.anchoredPosition = new Vector2(306f, -139f);
             _profileStatusText.rectTransform.sizeDelta = new Vector2(246f, 29f);
             _profileStatusText.alignment = TextAnchor.MiddleLeft;
             _profileStatusText.fontStyle = FontStyle.Bold;
@@ -563,6 +563,11 @@ namespace FuckAllCheatersMenu
         {
             // A different side-page (review, room, etc.) clears this selection.
             ShowSidePanel("PLAYER INSPECTOR\nLoading live player data...");
+            // Keep the rest of FACM's side pages at their original size.
+            // The inspector has a deliberately denser, fixed-size layout.
+            _sideText.fontSize = 12;
+            _sideText.resizeTextForBestFit = false;
+            _sideText.lineSpacing = 1.08f;
             _activeProfile = player;
             _nextProfileRefresh = 0f;
             RefreshLiveProfile();
@@ -644,23 +649,32 @@ namespace FuckAllCheatersMenu
             int total = ac?.Count ?? 0;
             int questScore = ac?.QuestScoreReports ?? 0;
             string latest = ac?.LatestReason ?? "None";
+            const string rpcPrefix = "too many rpc calls! ";
+            if (latest.StartsWith(rpcPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                latest = latest.Substring(rpcPrefix.Length);
+            }
             bool reported = _localReports.IsReported(selected.UserId);
 
-            string info = "PLAYER INSPECTOR  [LIVE]\n" +
-                "Name: " + name + "\n" +
+            // Short, grouped fields work better than a paragraph squeezed
+            // into a narrow VR side panel. Show current totals, not deltas.
+            string info = "PLAYER INSPECTOR [LIVE]\n" +
+                "------------------------\n" +
+                "IDENTITY\n" +
+                Clip(name, 31) + "\n" +
                 "ID: " + selected.UserId + "\n" +
-                "Actor: " + rig.Creator.ActorNumber +
-                    " | Room: " + PhotonNetwork.CurrentRoom.Name + "\n" +
+                "Room: " + PhotonNetwork.CurrentRoom.Name +
+                    "   Actor: " + rig.Creator.ActorNumber + "\n\n" +
+                "LIVE METRICS\n" +
                 "Players: " + PhotonNetwork.CurrentRoom.PlayerCount +
-                    " | Dist: " + distance.ToString("F1") + "m\n" +
+                    "   Range: " + distance.ToString("F1") + "m\n" +
                 "Ping: " + (ping >= 0 ? ping + "ms" : "N/A") +
-                    " | FPS: " + (fps > 0 ? fps.ToString() : "N/A") + "\n\n" +
-                "AC REPORT OBSERVATIONS\n" +
-                "Total tracked: " + total + "\n" +
-                "QuestScore: " + questScore + "\n" +
-                "Last: " + latest + "\n" +
-                "Reported locally: " + (reported ? "YES" : "NO") + "\n\n" +
-                "Local SendReport calls, not RPCs or proof.";
+                    "   FPS: " + (fps > 0 ? fps.ToString() : "N/A") + "\n\n" +
+                "AC OBSERVATIONS\n" +
+                "Total: " + total + "   QuestScore: " + questScore + "\n" +
+                "Latest: " + Clip(latest, 30) + "\n\n" +
+                "Local report: " + (reported ? "YES" : "NO") + "\n\n" +
+                "Observed calls, not proof.";
 
             // Do not dirty Unity's text layout when nothing changed.
             if (_sideText.text != info)
@@ -714,6 +728,9 @@ namespace FuckAllCheatersMenu
         {
             _activeProfile = null;
             _profileStatusText.gameObject.SetActive(false);
+            _sideText.fontSize = 14;
+            _sideText.resizeTextForBestFit = true;
+            _sideText.lineSpacing = 1f;
             _sideText.text = info;
             _sidePanel.SetActive(true);
             _sideText.gameObject.SetActive(true);
