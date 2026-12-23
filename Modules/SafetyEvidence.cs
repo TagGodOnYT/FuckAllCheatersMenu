@@ -115,7 +115,8 @@ namespace FuckAllCheatersMenu
             }));
         }
 
-        public void AntiCheatSignal(string userId, string player, string reason, int count, bool reasonSpecificCount)
+        public void AntiCheatSignal(string userId, string player, string reason,
+            int count, int totalCount, bool reasonSpecificCount)
         {
             if (_pending.Count >= 256 || string.IsNullOrEmpty(userId) || count <= 1)
             {
@@ -125,11 +126,11 @@ namespace FuckAllCheatersMenu
             // QuestScore has its own report count; all other reasons use the
             // overall per-player count. Neither measures underlying RPCs.
             string detail = reasonSpecificCount
-                ? "Observed UpdateQuestScore-related SendReport calls: " +
-                    count.ToString(CultureInfo.InvariantCulture) + " (threshold 4): " +
-                    Safe(reason, 90)
-                : "Observed SendReport calls increased to " +
-                    count.ToString(CultureInfo.InvariantCulture) + ": " + Safe(reason, 90);
+                ? "QuestScore reports: " + count.ToString(CultureInfo.InvariantCulture) +
+                    " | Total AC reports: " + totalCount.ToString(CultureInfo.InvariantCulture) +
+                    " | " + Safe(reason, 90)
+                : "Total AC reports: " + totalCount.ToString(CultureInfo.InvariantCulture) +
+                    " | " + Safe(reason, 90);
             _pending.Enqueue(new Observation("ANTICHEAT_SIGNAL", userId, player,
                 detail, 30f, null, _roomCodeSnapshot));
         }
