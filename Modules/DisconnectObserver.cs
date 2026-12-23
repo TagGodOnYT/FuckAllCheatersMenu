@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BepInEx.Configuration;
 using ExitGames.Client.Photon;
 using Photon.Pun;
 using Photon.Realtime;
@@ -21,6 +22,9 @@ namespace FuckAllCheatersMenu.Modules
         private const float ResponsiveBeforeLeaveSeconds = 0.75f;
         private const int MinRegularStateStreak = 6;
         private const float RosterRefreshSeconds = 1f;
+        private const float PositionSampleSeconds = 0.2f;
+        private const float MaximumPositionAgeSeconds = 1.0f;
+        private const float StaffArrivalWindowSeconds = 10f;
 
         private sealed class Activity
         {
@@ -32,6 +36,8 @@ namespace FuckAllCheatersMenu.Modules
             internal int StateStreak;
             internal float LastRpcAt = -1f;
             internal float LastStateAt = -1f;
+            internal Vector3 LastPosition;
+            internal float LastPoseAt = -1f;
 
             internal Activity(Player player)
             {
@@ -43,6 +49,12 @@ namespace FuckAllCheatersMenu.Modules
 
         private readonly Dictionary<int, Activity> _players = new();
         private readonly Queue<RemoteDepartureEvidence> _departures = new();
+        private readonly DepartureLocationPolicy _location = new();
+        private readonly HashSet<string> _verifiedStaffIds = new(StringComparer.Ordinal);
+        private readonly ConfigEntry<string> _staffIdsSetting;
+        private string _mostRecentStaffId = "";
+        private float _lastVerifiedStaffJoinAt = -1f;
+        private float _nextPoseSample;
         private object? _room;
         private string _roomCode = "";
         private float _nextRosterRefresh;
@@ -52,9 +64,25 @@ namespace FuckAllCheatersMenu.Modules
 
         internal Action<RemoteDepartureEvidence>? OnDeparture { get; set; }
 
-        internal DisconnectObserver(Action<string> log)
+        internal DisconnectObserver(Action<string> log, ConfigEntry<string> staffIdsSetting)
         {
             _log = log;
+            _staffIdsSetting = staffIdsSetting;
+        }
+
+        private void LoadStaffIds()
+        {
+            _verifiedStaffIds.Clear();
+            foreach (string value in _staffIdsSetting.Value.Split(
+                new[] { ',', ';', '\n', '\r', ' ' },
+                StringSplitOptions.RemoveEmptyEntries))
+            {
+                string id = value.Trim();
+                if (id.Length > 0 && id.Length <= 128)
+                {
+                    _verifiedStaffIds.Add(id);
+                }
+            }
         }
 
         public void Register(ModuleManager manager)
@@ -64,6 +92,9 @@ namespace FuckAllCheatersMenu.Modules
                 _enabled = !_enabled;
                 _players.Clear();
                 _departures.Clear();
+                _location.Reset();
+                _mostRecentStaffId = "";
+                _lastVerifiedStaffJoinAt = -1f;
                 _room = null;
                 manager.Status = _enabled
                     ? "Passive disconnect observations ON"
@@ -72,6 +103,7 @@ namespace FuckAllCheatersMenu.Modules
 
             try
             {
+                LoadStaffIds();
                 PhotonNetwork.AddCallbackTarget(this);
                 _registered = true;
             }
@@ -96,6 +128,10 @@ namespace FuckAllCheatersMenu.Modules
                 _roomCode = PhotonNetwork.CurrentRoom?.Name ?? "";
                 _players.Clear();
                 _departures.Clear();
+                _location.Reset();
+                _mostRecentStaffId = "";
+                _lastVerifiedStaffJoinAt = -1f;
+                _nextPoseSample = 0f;
                 _nextRosterRefresh = 0f;
             }
 
@@ -111,12 +147,49 @@ namespace FuckAllCheatersMenu.Modules
                 }
             }
 
-            // No file IO or JSON formatting in Photon callbacks.
+            if (room != null)
+            {
+                _location.Refresh(_roomCode, Time.unscaledTime);
+                if (Time.unscaledTime >= _nextPoseSample)
+                {
+                    _nextPoseSample = Time.unscaledTime + PositionSampleSeconds;
+                    SamplePlayerPositions();
+                }
+            }
+
+            // Photon callbacks only capture a snapshot. Evaluate scene objects
+            // and send evidence to the normal module on Unity's update loop.
             for (int i = 0; i < 8 && _departures.Count > 0; i++)
             {
                 RemoteDepartureEvidence eventSnapshot = _departures.Dequeue();
                 try
                 {
+                    if (!eventSnapshot.HasLastPosition ||
+                        eventSnapshot.PositionAgeSeconds > MaximumPositionAgeSeconds)
+                    {
+                        continue;
+                    }
+
+                    LocationCheck location = _location.Assess(eventSnapshot.LastPosition);
+                    eventSnapshot.HasLocationCoverage = location.HasCoverage;
+                    eventSnapshot.NearExit = location.NearExit;
+                    eventSnapshot.NearComputer = location.NearComputer;
+                    eventSnapshot.ExitTriggerCount = location.ExitTriggerCount;
+                    eventSnapshot.ComputerCount = location.ComputerCount;
+                    eventSnapshot.NearestExitMeters = location.DistanceToExitMeters;
+                    eventSnapshot.NearestComputerMeters = location.DistanceToComputerMeters;
+
+                    // Unknown scene coverage or proximity to any known legal
+                    // exit prevents creating a possible mod-menu indicator.
+                    if (!location.HasCoverage || location.NearExit || location.NearComputer)
+                    {
+                        continue;
+                    }
+
+                    eventSnapshot.Classification =
+                        eventSnapshot.StaffJoinedSecondsAgo.HasValue
+                            ? "possible_anti_staff_exit_unverified"
+                            : "possible_mod_menu_exit_unverified";
                     OnDeparture?.Invoke(eventSnapshot);
                 }
                 catch (Exception error)
@@ -136,6 +209,48 @@ namespace FuckAllCheatersMenu.Modules
             else
             {
                 active.Name = player.NickName ?? active.Name;
+            }
+        }
+
+        private void SamplePlayerPositions()
+        {
+            if (VRRigCache.Instance == null)
+            {
+                return;
+            }
+
+            float now = Time.unscaledTime;
+            foreach (RigContainer container in VRRigCache.ActiveRigContainers)
+            {
+                if (container == null || !container.Initialized ||
+                    container.Rig == null)
+                {
+                    continue;
+                }
+
+                VRRig rig = container.Rig;
+                if (rig.isLocal || !rig.gameObject.activeInHierarchy ||
+                    rig.Creator == null || rig.headMesh == null)
+                {
+                    continue;
+                }
+
+                if (!_players.TryGetValue(rig.Creator.ActorNumber, out Activity? activity) ||
+                    activity.UserId != (rig.Creator.UserId ?? ""))
+                {
+                    continue;
+                }
+
+                Vector3 position = rig.headMesh.transform.position;
+                if (float.IsNaN(position.x) || float.IsInfinity(position.x) ||
+                    float.IsNaN(position.y) || float.IsInfinity(position.y) ||
+                    float.IsNaN(position.z) || float.IsInfinity(position.z))
+                {
+                    continue;
+                }
+
+                activity.LastPosition = position;
+                activity.LastPoseAt = now;
             }
         }
 
@@ -189,6 +304,15 @@ namespace FuckAllCheatersMenu.Modules
             if (_enabled && _room != null && newPlayer != null && !newPlayer.IsLocal)
             {
                 IncludePlayer(newPlayer);
+
+                // Only exact local allowlist IDs qualify as verified staff.
+                // Nicknames and cosmetics can be impersonated.
+                if (!string.IsNullOrEmpty(newPlayer.UserId) &&
+                    _verifiedStaffIds.Contains(newPlayer.UserId))
+                {
+                    _mostRecentStaffId = newPlayer.UserId;
+                    _lastVerifiedStaffJoinAt = Time.unscaledTime;
+                }
             }
         }
 
@@ -204,6 +328,12 @@ namespace FuckAllCheatersMenu.Modules
             float now = Time.unscaledTime;
             _players.TryGetValue(otherPlayer.ActorNumber, out Activity? previous);
             _players.Remove(otherPlayer.ActorNumber);
+            if (otherPlayer.UserId == _mostRecentStaffId)
+            {
+                _mostRecentStaffId = "";
+                _lastVerifiedStaffJoinAt = -1f;
+                return;
+            }
 
             // Filter OUT the stalled/silent departures. We are investigating
             // players who were still transmitting normally immediately before
@@ -224,14 +354,50 @@ namespace FuckAllCheatersMenu.Modules
 
             // Ordinary Leave Room and a mod-triggered leave can both produce
             // exactly this pattern. Keep it as an unverified observation.
-            _departures.Enqueue(new RemoteDepartureEvidence(
+            var snapshot = new RemoteDepartureEvidence(
                 DateTime.UtcNow, _roomCode,
                 otherPlayer.UserId ?? previous.UserId,
                 otherPlayer.NickName ?? previous.Name,
                 otherPlayer.ActorNumber, false,
                 previous.RpcEvents, previous.StateEvents,
                 previous.StateStreak, rpcGap, stateGap,
-                "responsive_departure_unverified", true));
+                "responsive_departure_unverified", true);
+
+            if (previous.LastPoseAt >= 0f)
+            {
+                snapshot.HasLastPosition = true;
+                snapshot.LastPosition = previous.LastPosition;
+                snapshot.PositionAgeSeconds = Mathf.Max(0f, now - previous.LastPoseAt);
+            }
+
+            if (_lastVerifiedStaffJoinAt >= 0f &&
+                now >= _lastVerifiedStaffJoinAt &&
+                now - _lastVerifiedStaffJoinAt <= StaffArrivalWindowSeconds &&
+                IsStaffStillInRoom(_mostRecentStaffId))
+            {
+                snapshot.VerifiedStaffUserId = _mostRecentStaffId;
+                snapshot.StaffJoinedSecondsAgo = now - _lastVerifiedStaffJoinAt;
+            }
+
+            _departures.Enqueue(snapshot);
+        }
+
+        private bool IsStaffStillInRoom(string id)
+        {
+            if (string.IsNullOrEmpty(id))
+            {
+                return false;
+            }
+
+            foreach (Player player in PhotonNetwork.PlayerList)
+            {
+                if (player != null && player.UserId == id)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         public void OnRoomPropertiesUpdate(Hashtable propertiesThatChanged)
@@ -256,6 +422,7 @@ namespace FuckAllCheatersMenu.Modules
 
             _players.Clear();
             _departures.Clear();
+            _location.Reset();
             OnDeparture = null;
         }
     }
@@ -273,7 +440,19 @@ namespace FuckAllCheatersMenu.Modules
         internal readonly int RecentStateStreak;
         internal readonly float? SecondsSinceLastRpc;
         internal readonly float? SecondsSinceLastState;
-        internal readonly string Classification;
+        internal string Classification;
+        internal bool HasLastPosition;
+        internal Vector3 LastPosition;
+        internal float PositionAgeSeconds;
+        internal bool HasLocationCoverage;
+        internal bool NearExit;
+        internal bool NearComputer;
+        internal float NearestExitMeters;
+        internal float NearestComputerMeters;
+        internal int ExitTriggerCount;
+        internal int ComputerCount;
+        internal string VerifiedStaffUserId = "";
+        internal float? StaffJoinedSecondsAgo;
         internal readonly bool WasResponsiveAtDeparture;
 
         internal RemoteDepartureEvidence(DateTime observedUtc, string roomCode,
