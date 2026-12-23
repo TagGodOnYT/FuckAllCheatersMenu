@@ -96,7 +96,7 @@ namespace FuckAllCheatersMenu
             bool refreshReports = Time.unscaledTime >= _nextReportRefresh;
             if (refreshReports)
             {
-                _nextReportRefresh = Time.unscaledTime + 1f;
+                _nextReportRefresh = Time.unscaledTime + 0.25f;
             }
 
             if ((!ShowOutlines || !_monitor.ShowReports) && !ShowLocalReportEsp)
