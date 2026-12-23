@@ -391,3 +391,11 @@ player as the culprit. No automatic reports or accusations are made.
 Leave Room, abrupt app exit, lag/disconnect, menu-triggered leave, legal
 map transitions, paused/stationary players, 1–2-frame teleports and extreme
 normal jumps. Measure false positives and FPS cost before shipping.
+
+## December 23: button debounce and Safety cleanup
+
+- Normal wrist button actions: 650ms cooldown and 100ms full pointer-release debounce.
+- QWERTY keyboard actions: 200ms cooldown and 40ms pointer-release debounce.
+- Pointer tracking loss never rearms an action; page transitions reset the latch.
+- Safety has only active evidence/alert switches. Status-only Report File Status and Departure Coverage moved to Diagnostics; anti-crash remains permanently enabled.
+- Source committed, compilation and headset QA still outstanding.
