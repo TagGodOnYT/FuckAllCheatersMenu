@@ -191,18 +191,20 @@ the local report marking.
 - Verify history persistence and reconciliation across restarts, older
   evidence versions, malformed/partial lines and log rotation.
 
-## Planned (not implemented): replace paginated case-note keyboard
+## Implemented in source (not VR-tested): QWERTY case-note keyboard
 
-**Problem:** the current `WristMenu.OpenReviewKeyboard()` fills a list of
-A-Z, 0-9, Space, Delete, Clear and Done, with only seven list buttons per
-page. Entering longer case notes in VR requires changing pages repeatedly.
+**Preset categories:** Mod Menu (Tag Gun, Speed Boost, Platforms, Tag All, Crasher, Mod Menu) and Racism (Slurs, Hate Speech). Selecting presets appends categorized note text, without saving or reporting automatically.
 
-- Replace the list-based character menu with a purpose-built floating
-  **QWERTY keyboard panel**, while keeping FACM's usual wrist menu for
-  navigation.
-- Show a legible multiline note preview and character count; support
-  Shift/case, numbers/symbols, Space, Backspace, optional long-press delete,
-  Clear with confirmation, Cancel and Done. Avoid accidental data loss.
+**Previous problem:** `WristMenu.OpenReviewKeyboard()` used a paginated
+alphabet list. The v0.8.28 source implements an adjacent physical QWERTY
+keyboard, grouped presets and a live note preview. Runtime usability is
+not yet validated.
+
+- Implemented in source: a **QWERTY keyboard panel** replacing the side page
+  while editing, retaining the original wrist navigation.
+- Implemented in source: multiline preview and character count, Shift,
+  numbers/symbols, Space, Backspace, two-press Clear, Cancel and Done.
+  Long-press delete is not implemented; Cancel and Done preserve the note.
 - Provide large tactile keys and opposite-hand fingertip interaction;
   include touch debouncing, haptic feedback where supported, and safe
   positioning relative to the headset/controller without blocking gameplay.
