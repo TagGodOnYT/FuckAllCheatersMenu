@@ -64,6 +64,17 @@ The endpoint orb marks aim while idle; selected-player target lock is local and 
 
 Checkpoints: v0.8.17 prior `d449413547388184b6d279395a9045eba32f7ef5`; v0.8.26 prior `c19d0ca6c881e9b1c99c0162a046917e133a3e4d`; v0.8.27 prior `d23c6ae5dc8c91fb030c4ec4b72d9cc8a9d2d4e0`.
 
+## Case review panel (December 23 source update)
+
+Report Gun and incident review cases use the Player Inspector's compact
+12pt grouping and 0.2-second live refresh. They show identity, live rig
+metrics, AC totals, QuestScore, case reason and draft note. If the player
+leaves, the last complete snapshot is frozen and the **PLAYER LEFT**
+indicator is red. Last readings persist across opening/closing the
+note editor. Redundant Confirm (manual), View ID/Room/Details, and Home's
+Hide Side Panel actions were removed. Report Locally and Dismiss still
+require confirmation.
+
 ## Review note keyboard (v0.8.28 source implementation)
 
 The old paginated A-Z note entry is replaced by a physical **QWERTY keyboard**
