@@ -295,13 +295,8 @@ namespace FuckAllCheatersMenu
         // Never label a player as having crashed, shut down, or cheated.
         internal void RemotePlayerDeparted(RemoteDepartureEvidence departure)
         {
-            if (departure.StateStreamStoppedBeforeLeave && _visualAlerts)
-            {
-                _hud.Show("Remote player stopped updating",
-                    Safe(departure.PlayerName, 20) +
-                    " | left room after a state-update gap | cause UNKNOWN", false);
-            }
-
+            // A responsive departure is common during legitimate room exits.
+            // Keep this in local evidence without an alarm or cheat accusation.
             if (!_saveEvidence.Value)
             {
                 return;
@@ -322,9 +317,9 @@ namespace FuckAllCheatersMenu
                 AppendMassTagString(json, "classification", departure.Classification);
                 AppendMassTagString(json, "cause", "unknown");
                 AppendMassTagString(json, "limitations",
-                    "Observer-only PUN traffic. An absence of incoming state or RPC events " +
-                    "cannot distinguish intentional leave, app quit, crash, packet loss, " +
-                    "network visibility, or client-side serialization changes.");
+                    "Observed serialized state updates continued until shortly before " +
+                    "the Photon leave callback. This cannot distinguish normal Leave Room " +
+                    "from a mod-triggered exit, or determine the reason for departure.");
                 json.Append(",\"actorNumber\":");
                 json.Append(departure.ActorNumber.ToString(CultureInfo.InvariantCulture));
                 json.Append(",\"becameInactive\":");
@@ -335,8 +330,8 @@ namespace FuckAllCheatersMenu
                 json.Append(departure.StateEventsObserved.ToString(CultureInfo.InvariantCulture));
                 json.Append(",\"recentStateStreak\":");
                 json.Append(departure.RecentStateStreak.ToString(CultureInfo.InvariantCulture));
-                json.Append(",\"stateStreamStoppedBeforeLeave\":");
-                json.Append(departure.StateStreamStoppedBeforeLeave ? "true" : "false");
+                json.Append(",\"wasResponsiveAtDeparture\":");
+                json.Append(departure.WasResponsiveAtDeparture ? "true" : "false");
                 AppendNullableDepartureSeconds(json, "secondsSinceLastState",
                     departure.SecondsSinceLastState);
                 AppendNullableDepartureSeconds(json, "secondsSinceLastRpc",
@@ -365,7 +360,8 @@ namespace FuckAllCheatersMenu
                 readable.AppendLine("Last state age: " +
                     FormatDepartureSeconds(departure.SecondsSinceLastState));
                 readable.AppendLine("Classification: " + departure.Classification);
-                readable.AppendLine("Cause        : UNKNOWN (crash/shutdown NOT verified)");
+                readable.AppendLine("Cause        : UNKNOWN (normal exit vs mod-triggered exit)");
+                readable.AppendLine("State stream : RESPONSIVE BEFORE LEAVE");
                 readable.AppendLine("Game report  : NOT SENT");
                 readable.AppendLine("============================================================");
                 readable.AppendLine();
