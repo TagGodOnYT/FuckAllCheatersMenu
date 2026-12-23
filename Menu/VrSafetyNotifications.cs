@@ -12,6 +12,10 @@ namespace FuckAllCheatersMenu
     {
         private const int VisibleCards = 3;
         private const float CardLifetime = 6.2f;
+        // Camera-local meters. Keep alerts at a comfortable focal distance,
+        // in the center-left reading area instead of the lower-left periphery.
+        private static readonly Vector3 HudOffset = new Vector3(-0.25f, 0.015f, 1.20f);
+        private const float HudScale = 0.00155f;
         private readonly Queue<Notice> _waiting = new();
         private readonly Card[] _cards = new Card[VisibleCards];
         private GameObject? _root;
@@ -184,9 +188,9 @@ namespace FuckAllCheatersMenu
                 _root.SetActive(false);
                 _cameraTransform = camera.transform;
                 _root.transform.SetParent(_cameraTransform, false);
-                _root.transform.localPosition = new Vector3(-0.38f, -0.23f, 1.35f);
+                _root.transform.localPosition = HudOffset;
                 _root.transform.localRotation = Quaternion.identity;
-                _root.transform.localScale = Vector3.one * 0.0016625f;
+                _root.transform.localScale = Vector3.one * HudScale;
                 ((RectTransform)_root.transform).sizeDelta = new Vector2(440f, 320f);
 
                 _canvas = _root.GetComponent<Canvas>();
@@ -229,9 +233,9 @@ namespace FuckAllCheatersMenu
             Image accent = CreateImage(rect, "Status", new Vector2(-186f, 0f),
                 new Vector2(5f, 44f), new Color32(255, 68, 86, 255));
             Text title = CreateText(rect, "Title", new Vector2(9f, 17f),
-                new Vector2(350f, 33f), 23, new Color32(250, 249, 255, 255), true);
+                new Vector2(350f, 33f), 25, new Color32(250, 249, 255, 255), true);
             Text detail = CreateText(rect, "Description", new Vector2(9f, -18f),
-                new Vector2(350f, 31f), 15, new Color32(195, 199, 216, 255), false);
+                new Vector2(350f, 38f), 18, new Color32(225, 231, 244, 255), false);
             obj.SetActive(false);
             return new Card(rect, group, accent, title, detail, y);
         }
@@ -261,7 +265,7 @@ namespace FuckAllCheatersMenu
             text.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
             text.alignment = TextAnchor.MiddleLeft;
             text.resizeTextForBestFit = true;
-            text.resizeTextMinSize = 12;
+            text.resizeTextMinSize = 14;
             text.resizeTextMaxSize = fontSize;
             text.color = color;
             text.supportRichText = false;
