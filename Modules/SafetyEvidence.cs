@@ -307,7 +307,8 @@ namespace FuckAllCheatersMenu
             // Only responsive, far-from-known-exit departures arrive here.
             // Preserve a manual review path without asserting cheating.
             bool coverageKnown = departure.HasLocationCoverage;
-            string kind = !coverageKnown
+            bool activityKnown = departure.WasResponsiveAtDeparture;
+            string kind = !coverageKnown || !activityKnown
                 ? "UNCLASSIFIED_DEPARTURE"
                 : departure.StaffJoinedSecondsAgo.HasValue
                     ? "POSSIBLE_ANTI_STAFF_EXIT" : "POSSIBLE_MOD_MENU_EXIT";
@@ -319,6 +320,7 @@ namespace FuckAllCheatersMenu
                     ? departure.NearestComputerMeters.ToString("F1", CultureInfo.InvariantCulture) + "m"
                     : "unknown") +
                 "; " + (!coverageKnown ? "map exit coverage incomplete; " : "") +
+                (!activityKnown ? "network/pose activity uncertain; " : "") +
                 "cause unverified" +
                 (departure.StaffJoinedSecondsAgo.HasValue
                     ? "; verified staff arrived " +
@@ -328,7 +330,7 @@ namespace FuckAllCheatersMenu
             if (_reviews.Offer(kind, departure.UserId, departure.PlayerName,
                 details, null, departure.RoomCode) && _visualAlerts)
             {
-                _hud.Show(!coverageKnown ? "Departure context unknown"
+                _hud.Show(!coverageKnown || !activityKnown ? "Departure context unknown"
                         : departure.StaffJoinedSecondsAgo.HasValue
                             ? "Possible anti-staff departure" : "Possible unusual exit",
                     Safe(departure.PlayerName, 20) + " | REVIEW NEEDED, not verified", false);
