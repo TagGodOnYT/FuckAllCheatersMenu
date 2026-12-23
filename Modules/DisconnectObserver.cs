@@ -156,11 +156,20 @@ namespace FuckAllCheatersMenu.Modules
 
             if (room != null)
             {
-                _location.Refresh(_roomCode, Time.unscaledTime);
-                if (Time.unscaledTime >= _nextPoseSample)
+                try
                 {
-                    _nextPoseSample = Time.unscaledTime + PositionSampleSeconds;
-                    SamplePlayerPositions();
+                    _location.Refresh(_roomCode, Time.unscaledTime);
+                    if (Time.unscaledTime >= _nextPoseSample)
+                    {
+                        _nextPoseSample = Time.unscaledTime + PositionSampleSeconds;
+                        SamplePlayerPositions();
+                    }
+                }
+                catch (Exception)
+                {
+                    // Scenes and rig caches may be changing mid-frame.
+                    // This observer must not break the menu or anti-crash loop.
+                    _location.Reset();
                 }
             }
 
@@ -308,7 +317,9 @@ namespace FuckAllCheatersMenu.Modules
 
         public void OnPlayerEnteredRoom(Player newPlayer)
         {
-            if (_enabled && _room != null && newPlayer != null && !newPlayer.IsLocal)
+            if (_enabled && _room != null &&
+                ReferenceEquals(_room, PhotonNetwork.CurrentRoom) &&
+                newPlayer != null && !newPlayer.IsLocal)
             {
                 IncludePlayer(newPlayer);
 
