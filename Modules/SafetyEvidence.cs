@@ -306,13 +306,20 @@ namespace FuckAllCheatersMenu
         {
             // Only responsive, far-from-known-exit departures arrive here.
             // Preserve a manual review path without asserting cheating.
-            string kind = departure.StaffJoinedSecondsAgo.HasValue
-                ? "POSSIBLE_ANTI_STAFF_EXIT" : "POSSIBLE_MOD_MENU_EXIT";
-            string details = "Responsive departure away from recognized exit/computer; " +
-                "exit " + departure.NearestExitMeters.ToString("F1", CultureInfo.InvariantCulture) +
-                "m; computer " +
-                departure.NearestComputerMeters.ToString("F1", CultureInfo.InvariantCulture) +
-                "m; cause unverified" +
+            bool coverageKnown = departure.HasLocationCoverage;
+            string kind = !coverageKnown
+                ? "UNCLASSIFIED_DEPARTURE"
+                : departure.StaffJoinedSecondsAgo.HasValue
+                    ? "POSSIBLE_ANTI_STAFF_EXIT" : "POSSIBLE_MOD_MENU_EXIT";
+            string details = "Responsive departure; " +
+                "exit " + (departure.ExitTriggerCount > 0
+                    ? departure.NearestExitMeters.ToString("F1", CultureInfo.InvariantCulture) + "m"
+                    : "unknown") +
+                "; computer " + (departure.ComputerCount > 0
+                    ? departure.NearestComputerMeters.ToString("F1", CultureInfo.InvariantCulture) + "m"
+                    : "unknown") +
+                "; " + (!coverageKnown ? "map exit coverage incomplete; " : "") +
+                "cause unverified" +
                 (departure.StaffJoinedSecondsAgo.HasValue
                     ? "; verified staff arrived " +
                       departure.StaffJoinedSecondsAgo.Value.ToString("F1", CultureInfo.InvariantCulture) +
@@ -321,8 +328,9 @@ namespace FuckAllCheatersMenu
             if (_reviews.Offer(kind, departure.UserId, departure.PlayerName,
                 details, null, departure.RoomCode) && _visualAlerts)
             {
-                _hud.Show(departure.StaffJoinedSecondsAgo.HasValue
-                        ? "Possible anti-staff departure" : "Possible unusual exit",
+                _hud.Show(!coverageKnown ? "Departure context unknown"
+                        : departure.StaffJoinedSecondsAgo.HasValue
+                            ? "Possible anti-staff departure" : "Possible unusual exit",
                     Safe(departure.PlayerName, 20) + " | REVIEW NEEDED, not verified", false);
             }
 
@@ -353,6 +361,8 @@ namespace FuckAllCheatersMenu
                 AppendMassTagString(json, "cause", "unknown");
                 AppendMassTagString(json, "verifiedStaffUserId",
                     Safe(departure.VerifiedStaffUserId, 96));
+                AppendMassTagString(json, "responsivenessSource",
+                    departure.ResponsivenessSource);
                 AppendMassTagString(json, "limitations",
                     "Observed serialized state updates continued until shortly before " +
                     "the Photon leave callback. This cannot distinguish normal Leave Room " +
@@ -417,7 +427,8 @@ namespace FuckAllCheatersMenu
                     FormatDepartureSeconds(departure.SecondsSinceLastState));
                 readable.AppendLine("Classification: " + departure.Classification);
                 readable.AppendLine("Cause        : UNKNOWN (normal exit vs mod-triggered exit)");
-                readable.AppendLine("State stream : RESPONSIVE BEFORE LEAVE");
+                readable.AppendLine("Observed activity: " + departure.ResponsivenessSource);
+                readable.AppendLine("State stream : recent activity observed (not crash proof)");
                 readable.AppendLine("Last pose age: " +
                     FormatDepartureSeconds(departure.PositionAgeSeconds));
                 readable.AppendLine("Exit distance: " +
