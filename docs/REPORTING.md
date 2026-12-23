@@ -11,6 +11,7 @@
 | Case offers, manual decisions and JSONL event serialization | [`Core/IncidentReviewQueue.cs`](../Core/IncidentReviewQueue.cs) |
 | Bounded asynchronous file writing and rotation | [`Core/IncidentFileWriter.cs`](../Core/IncidentFileWriter.cs) |
 | Per-user report folders and search index | [`Core/ReportArchive.cs`](../Core/ReportArchive.cs) |
+| OBS WebSocket replay capture and separate video-copy thread | [`Core/ObsReplayCapture.cs`](../Core/ObsReplayCapture.cs), [`Core/ClipArchiveResult.cs`](../Core/ClipArchiveResult.cs) |
 | Structured observations and formatting | [`Core/LocalIncidentReports.cs`](../Core/LocalIncidentReports.cs), [`Modules/SafetyEvidence.cs`](../Modules/SafetyEvidence.cs) |
 | Persisting "reported locally" user marks | [`Core/LocalUserReports.cs`](../Core/LocalUserReports.cs) |
 | Case screens and the existing notes keyboard | [`WristMenu.cs`](../WristMenu.cs): `OpenReviewList`, `OpenReviewCase`, `OpenReviewKeyboard`, `OpenReviewDecision` |
@@ -70,13 +71,46 @@ deleted or imported**. Ordinary unconfirmed detector observations and dismissals
 create user folders. Report and confirmed-detection folders are created
 independently of the Save Local Evidence toggle.
 
-**Video status:** Each `Info.json` reserves a suggested filename in the form
-`USERID_YYYYMMDD_HHMMSS_note` and says `clipStatus: not_captured` and
-`clipFile: ""`. **No video is fabricated**. Once a Medal clip integration
-exists, it must copy the actual captured video into the matching report
-folder and update both the report and index; preserve the recorder's actual
-video container (usually MP4; MKV only if really encoded as MKV). Never
-rename an MP4 to MKV or move the source out of Medal's library.
+**Video status (OBS implementation, December 23):** A confirmed detector
+or `Report Locally` event creates the report folder first. The separate OBS
+worker connects to `ws://127.0.0.1:4455` (configurable local port), identifies
+against obs-websocket v5 with password authentication if required, checks
+`GetReplayBufferStatus`, requests `SaveReplayBuffer`, and listens for
+`ReplayBufferSaved` to obtain OBS's actual file path. It copies the completed
+video **without removing the OBS original** into the case folder, named
+`USERID_YYYYMMDD_HHMMSS_note` plus the **real** extension; it never
+converts a container by renaming it. The existing background archive writer
+then updates `Info.json`, `Info.txt` and `Index.json` with `clipStatus:
+saved` and the real local filename. Failures set `clipStatus:
+capture_failed` and `clipError` without undoing the report. Visible HUD
+notifications and the Diagnostics status reflect completion only after the
+archive update.
+
+### OBS replay setup
+
+1. Install **OBS Studio 28+** (obs-websocket v5 is bundled).
+2. In OBS open **Tools > WebSocket Server Settings** and enable the server;
+   keep its password protection enabled and note the port (default **4455**).
+3. Start **Replay Buffer** in OBS. Capture the Gorilla Tag VR mirror / desired
+   eye and any audio sources intentionally, not by FACM.
+4. In `BepInEx/config/com.nexa.fuckallcheatersmenu.cfg`, set:
+   `[OBS] WebSocketPort = 4455`, `ClipOnManualDecision = true`, and
+   `WebSocketPassword = ...`; alternatively use the
+   `FACM_OBS_PASSWORD` environment variable instead of placing the secret
+   in a plaintext config file.
+5. In FACM select **Diagnostics > Check OBS Replay** to verify connection
+   and that OBS Replay Buffer is running. This test does not save video.
+6. Confirm a report or detection. Expect **OBS CLIP SAVED** or
+   **OBS CLIP FAILED** and check its individual `Info.json` record.
+
+FACM neither starts OBS/Replays automatically nor changes OBS audio, video,
+duration, or source settings. It never uploads evidence and does not send
+Gorilla Tag reports. It uses only a local WebSocket URL; credentials should
+not be included in logs or shared config files. Each replay request uses a
+bounded queue and 16-second connection/request timeout; the resulting video
+copy happens off Unity's render thread. The archive and index update are
+also off-thread. The feature is **source-committed, not yet compile-tested
+or verified in headset**.
 
 ## Evidence formats and privacy
 
