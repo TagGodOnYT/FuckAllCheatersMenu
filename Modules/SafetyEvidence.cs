@@ -295,8 +295,28 @@ namespace FuckAllCheatersMenu
         // Never label a player as having crashed, shut down, or cheated.
         internal void RemotePlayerDeparted(RemoteDepartureEvidence departure)
         {
-            // A responsive departure is common during legitimate room exits.
-            // Keep this in local evidence without an alarm or cheat accusation.
+            // Only responsive, far-from-known-exit departures arrive here.
+            // Preserve a manual review path without asserting cheating.
+            string kind = departure.StaffJoinedSecondsAgo.HasValue
+                ? "POSSIBLE_ANTI_STAFF_EXIT" : "POSSIBLE_MOD_MENU_EXIT";
+            string details = "Responsive departure away from recognized exit/computer; " +
+                "exit " + departure.NearestExitMeters.ToString("F1", CultureInfo.InvariantCulture) +
+                "m; computer " +
+                departure.NearestComputerMeters.ToString("F1", CultureInfo.InvariantCulture) +
+                "m; cause unverified" +
+                (departure.StaffJoinedSecondsAgo.HasValue
+                    ? "; verified staff arrived " +
+                      departure.StaffJoinedSecondsAgo.Value.ToString("F1", CultureInfo.InvariantCulture) +
+                      "s earlier" : "");
+
+            if (_reviews.Offer(kind, departure.UserId, departure.PlayerName,
+                details, null, departure.RoomCode) && _visualAlerts)
+            {
+                _hud.Show(departure.StaffJoinedSecondsAgo.HasValue
+                        ? "Possible anti-staff departure" : "Possible unusual exit",
+                    Safe(departure.PlayerName, 20) + " | REVIEW NEEDED, not verified", false);
+            }
+
             if (!_saveEvidence.Value)
             {
                 return;
@@ -310,12 +330,14 @@ namespace FuckAllCheatersMenu
                 AppendMassTagString(json, "incidentId", incidentId);
                 AppendMassTagString(json, "timestampUtc",
                     departure.ObservedUtc.ToString("O", CultureInfo.InvariantCulture));
-                AppendMassTagString(json, "kind", "PLAYER_DEPARTURE_OBSERVATION");
+                AppendMassTagString(json, "kind", kind);
                 AppendMassTagString(json, "userId", Safe(departure.UserId, 96));
                 AppendMassTagString(json, "playerName", Safe(departure.PlayerName, 40));
                 AppendMassTagString(json, "roomCode", Safe(departure.RoomCode, 48));
                 AppendMassTagString(json, "classification", departure.Classification);
                 AppendMassTagString(json, "cause", "unknown");
+                AppendMassTagString(json, "verifiedStaffUserId",
+                    Safe(departure.VerifiedStaffUserId, 96));
                 AppendMassTagString(json, "limitations",
                     "Observed serialized state updates continued until shortly before " +
                     "the Photon leave callback. This cannot distinguish normal Leave Room " +
@@ -332,6 +354,25 @@ namespace FuckAllCheatersMenu
                 json.Append(departure.RecentStateStreak.ToString(CultureInfo.InvariantCulture));
                 json.Append(",\"wasResponsiveAtDeparture\":");
                 json.Append(departure.WasResponsiveAtDeparture ? "true" : "false");
+                json.Append(",\"lastKnownPosition\":[");
+                json.Append(departure.LastPosition.x.ToString("0.###", CultureInfo.InvariantCulture));
+                json.Append(',');
+                json.Append(departure.LastPosition.y.ToString("0.###", CultureInfo.InvariantCulture));
+                json.Append(',');
+                json.Append(departure.LastPosition.z.ToString("0.###", CultureInfo.InvariantCulture));
+                json.Append(']');
+                json.Append(",\"exitTriggerCount\":");
+                json.Append(departure.ExitTriggerCount.ToString(CultureInfo.InvariantCulture));
+                json.Append(",\"computerCount\":");
+                json.Append(departure.ComputerCount.ToString(CultureInfo.InvariantCulture));
+                AppendNullableDepartureSeconds(json, "lastPositionAgeSeconds",
+                    departure.PositionAgeSeconds);
+                AppendNullableDepartureSeconds(json, "distanceToExitMeters",
+                    departure.NearestExitMeters);
+                AppendNullableDepartureSeconds(json, "distanceToComputerMeters",
+                    departure.NearestComputerMeters);
+                AppendNullableDepartureSeconds(json, "verifiedStaffJoinSecondsBeforeDeparture",
+                    departure.StaffJoinedSecondsAgo);
                 AppendNullableDepartureSeconds(json, "secondsSinceLastState",
                     departure.SecondsSinceLastState);
                 AppendNullableDepartureSeconds(json, "secondsSinceLastRpc",
@@ -341,7 +382,7 @@ namespace FuckAllCheatersMenu
 
                 var readable = new System.Text.StringBuilder(590);
                 readable.AppendLine("============================================================");
-                readable.AppendLine("[OBSERVED] PLAYER DEPARTURE | CAUSE UNKNOWN");
+                readable.AppendLine("[UNVERIFIED] " + kind + " | CAUSE UNKNOWN");
                 readable.AppendLine("Incident ID  : " + incidentId);
                 readable.AppendLine("Time (UTC)   : " +
                     departure.ObservedUtc.ToString("O", CultureInfo.InvariantCulture));
@@ -362,13 +403,26 @@ namespace FuckAllCheatersMenu
                 readable.AppendLine("Classification: " + departure.Classification);
                 readable.AppendLine("Cause        : UNKNOWN (normal exit vs mod-triggered exit)");
                 readable.AppendLine("State stream : RESPONSIVE BEFORE LEAVE");
+                readable.AppendLine("Last pose age: " +
+                    FormatDepartureSeconds(departure.PositionAgeSeconds));
+                readable.AppendLine("Exit distance: " +
+                    FormatDepartureSeconds(departure.NearestExitMeters).Replace(" s", " m"));
+                readable.AppendLine("PC distance  : " +
+                    FormatDepartureSeconds(departure.NearestComputerMeters).Replace(" s", " m"));
+                readable.AppendLine("Known exits : " + departure.ExitTriggerCount +
+                    " | known computers: " + departure.ComputerCount);
+                readable.AppendLine("Verified staff joined: " +
+                    (departure.StaffJoinedSecondsAgo.HasValue
+                        ? FormatDepartureSeconds(departure.StaffJoinedSecondsAgo) +
+                          " earlier | " + Safe(departure.VerifiedStaffUserId, 96)
+                        : "no verified arrival observed"));
                 readable.AppendLine("Game report  : NOT SENT");
                 readable.AppendLine("============================================================");
                 readable.AppendLine();
                 _writer.EnqueueReadable(readable.ToString());
 
                 string tsv = departure.ObservedUtc.ToString("O", CultureInfo.InvariantCulture) +
-                    "\tPLAYER_DEPARTURE_OBSERVATION\t" + Safe(departure.UserId, 96) +
+                    "\t" + kind + "\t" + Safe(departure.UserId, 96) +
                     "\t" + LocalIncidentReports.Human(departure.PlayerName, 40) +
                     "\t" + departure.Classification + " | cause unknown\t" +
                     Safe(departure.RoomCode, 48) + "\n";
