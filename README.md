@@ -4,6 +4,15 @@ A **Gorilla Tag player-inspection, anti-crash and local evidence tool**. FACM is
 
 > **Important:** All flags are local observations for review. **Report Locally** writes a local decision and mark; it does **not** send an official Gorilla Tag report. Development checkpoints may be source-only and require in-game verification.
 
+**OBS replay clips (v0.8.29 source):** FACM can request OBS Studio's existing
+Replay Buffer on **Report Locally** and **Confirm Detection**, then copy the
+completed video into the matching `Reports/` case folder and update the
+JSON index. Enable OBS's WebSocket server and Replay Buffer first, configure
+the local OBS password in `[OBS]` or `FACM_OBS_PASSWORD`, and use
+**Diagnostics > Check OBS Replay** to verify the connection. Full instructions
+and caveats: [Reporting and OBS setup](docs/REPORTING.md#obs-replay-setup).
+This path still needs a real OBS + Gorilla Tag runtime test.
+
 ## Development transparency
 
 **FACM is an AI-assisted development project.** It is directed and maintained by **Nexa (TagGodOnYT)**, a developer who is capable of designing and implementing these systems independently. AI tools, including ChatGPT, are used primarily to **save time and accelerate development**, including code drafting and refinement, research, debugging, and documentation. Using AI is a workflow choice, **not an indication of a lack of programming skill or technical understanding**.
