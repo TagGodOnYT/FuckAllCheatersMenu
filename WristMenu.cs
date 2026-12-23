@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.XR;
 using GorillaLocomotion;
+using Photon.Pun;
 
 namespace FuckAllCheatersMenu
 {
@@ -12,6 +13,7 @@ namespace FuckAllCheatersMenu
         private const float PointerRadius = 0.006f;
         private const float FingertipOffset = 0.012f;
         private const float ButtonCooldown = 0.2f;
+        private const float ProfileRefreshInterval = 0.2f;
         private readonly GameObject _root;
         private readonly Transform _pointer;
         private readonly Canvas _canvas;
@@ -39,6 +41,10 @@ namespace FuckAllCheatersMenu
         private readonly LocalMenuSettings _settings;
         private readonly IncidentReviewQueue _reviews;
         private readonly RecentRooms _recentRooms;
+        private readonly AntiCheatMonitor _reportMonitor;
+        private readonly LocalUserReports _localReports;
+        private PlayerTargeting.SelectedPlayer? _activeProfile;
+        private float _nextProfileRefresh;
         private MenuEntry[]? _specialEntries;
         private string _specialName = "";
         private IncidentReviewQueue.Case? _reviewCase;
@@ -85,7 +91,8 @@ namespace FuckAllCheatersMenu
         public bool IsAlive => _root != null;
 
         public WristMenu(ModuleManager modules, LocalDiagnostics diagnostics, LocalMenuSettings settings,
-            IncidentReviewQueue reviews, RecentRooms recentRooms, Action<string> log)
+            IncidentReviewQueue reviews, RecentRooms recentRooms,
+            AntiCheatMonitor reportMonitor, LocalUserReports localReports, Action<string> log)
         {
             _log = log;
             _openInput = new MenuOpenInput(log, () => _settings.NativeSteamVRInput);
@@ -94,6 +101,8 @@ namespace FuckAllCheatersMenu
             _settings = settings;
             _reviews = reviews;
             _recentRooms = recentRooms;
+            _reportMonitor = reportMonitor;
+            _localReports = localReports;
 
             // Template-inspired layout: a larger 8-row grid, persistent geometry,
             // per-category navigation, configurable handedness and menu palette.
@@ -269,6 +278,14 @@ namespace FuckAllCheatersMenu
 
             _canvas.worldCamera = Camera.main;
             _root.SetActive(true);
+
+            // The inspector is a live view of the selected rig, never a
+            // snapshot frozen at the instant the Profile Gun was fired.
+            if (_activeProfile != null && _sidePanel.activeSelf &&
+                Time.unscaledTime >= _nextProfileRefresh)
+            {
+                RefreshLiveProfile();
+            }
 
             string status = _specialName == "KEYBOARD" ?
                 "NOTE: " + Clip(_reviewNote, 27) :
@@ -532,20 +549,88 @@ namespace FuckAllCheatersMenu
 
         public void OpenProfile(PlayerTargeting.SelectedPlayer player)
         {
-            ShowSidePanel("PLAYER PROFILE\n\n" +
-                "Name: " + player.Name + "\n" +
-                "User ID: " + player.UserId + "\n" +
-                "Actor: " + player.ActorNumber + "\n" +
-                "Room: " + player.RoomCode + "\n" +
-                "Players: " + player.PlayerCount + "\n" +
-                "Distance: " + player.DistanceMeters.ToString("F1") + " m\n" +
-                "Ping: " + player.Ping + " ms\n" +
-                "FPS: " + player.Fps + "\n\n" +
-                "Observed locally; not a cheat verdict.");
+            // A different side-page (review, room, etc.) clears this selection.
+            ShowSidePanel("PLAYER INSPECTOR\nLoading live player data...");
+            _activeProfile = player;
+            _nextProfileRefresh = 0f;
+            RefreshLiveProfile();
             _latchedOpen = true;
             if (!_open)
             {
                 SetOpen(true);
+            }
+        }
+
+        private void RefreshLiveProfile()
+        {
+            _nextProfileRefresh = Time.unscaledTime + ProfileRefreshInterval;
+            PlayerTargeting.SelectedPlayer? selected = _activeProfile;
+            if (selected == null)
+            {
+                return;
+            }
+
+            VRRig? rig = selected.Rig;
+            if (!PhotonNetwork.InRoom || PhotonNetwork.CurrentRoom == null ||
+                PhotonNetwork.CurrentRoom.Name != selected.RoomCode ||
+                rig == null || !rig.gameObject.activeInHierarchy ||
+                rig.isLocal || rig.Creator == null ||
+                rig.Creator.UserId != selected.UserId)
+            {
+                _sideText.text = "PLAYER INSPECTOR\n\n" +
+                    selected.Name + "\n" + selected.UserId +
+                    "\n\nPlayer left or the rig is unavailable.";
+                _activeProfile = null;
+                return;
+            }
+
+            string name = AntiCheatMonitor.Clean(
+                rig.Creator.SanitizedNickName ?? rig.Creator.NickName ?? selected.Name, 32);
+            int ping = selected.Ping;
+            int fps = selected.Fps;
+            if (VRRigCache.Instance != null)
+            {
+                foreach (RigContainer container in VRRigCache.ActiveRigContainers)
+                {
+                    if (container != null && container.Initialized && container.Rig == rig)
+                    {
+                        ping = container.PlayerStats.Ping;
+                        fps = container.PlayerStats.FPS;
+                        break;
+                    }
+                }
+            }
+
+            Camera? camera = Camera.main;
+            float distance = camera != null && rig.headMesh != null
+                ? Vector3.Distance(camera.transform.position, rig.headMesh.transform.position)
+                : selected.DistanceMeters;
+            AntiCheatMonitor.ReportInfo? ac = _reportMonitor.GetObservedReport(selected.UserId);
+            int total = ac?.Count ?? 0;
+            int questScore = ac?.QuestScoreReports ?? 0;
+            string latest = ac?.LatestReason ?? "None";
+            bool reported = _localReports.IsReported(selected.UserId);
+
+            string info = "PLAYER INSPECTOR  [LIVE]\n" +
+                "Name: " + name + "\n" +
+                "ID: " + selected.UserId + "\n" +
+                "Actor: " + rig.Creator.ActorNumber +
+                    " | Room: " + PhotonNetwork.CurrentRoom.Name + "\n" +
+                "Players: " + PhotonNetwork.CurrentRoom.PlayerCount +
+                    " | Dist: " + distance.ToString("F1") + "m\n" +
+                "Ping: " + (ping >= 0 ? ping + "ms" : "N/A") +
+                    " | FPS: " + (fps > 0 ? fps.ToString() : "N/A") + "\n\n" +
+                "AC REPORT OBSERVATIONS\n" +
+                "Total tracked: " + total + "\n" +
+                "QuestScore: " + questScore + "\n" +
+                "Last: " + latest + "\n" +
+                "Reported locally: " + (reported ? "YES" : "NO") + "\n\n" +
+                "Local SendReport calls, not RPCs or proof.";
+
+            // Do not dirty Unity's text layout when nothing changed.
+            if (_sideText.text != info)
+            {
+                _sideText.text = info;
             }
         }
 
@@ -582,6 +667,7 @@ namespace FuckAllCheatersMenu
 
         private void ShowSidePanel(string info)
         {
+            _activeProfile = null;
             _sideText.text = info;
             _sidePanel.SetActive(true);
             _sideText.gameObject.SetActive(true);
@@ -590,6 +676,7 @@ namespace FuckAllCheatersMenu
 
         public void HideSidePanel()
         {
+            _activeProfile = null;
             _sidePanel.SetActive(false);
             _sideText.gameObject.SetActive(false);
             _buttons[PageSize + 3].Bind(null);
