@@ -64,11 +64,30 @@ The endpoint orb marks aim while idle; selected-player target lock is local and 
 
 Checkpoints: v0.8.17 prior `d449413547388184b6d279395a9045eba32f7ef5`; v0.8.26 prior `c19d0ca6c881e9b1c99c0162a046917e133a3e4d`; v0.8.27 prior `d23c6ae5dc8c91fb030c4ec4b72d9cc8a9d2d4e0`.
 
-## Review note keyboard
+## Review note keyboard (v0.8.28 source implementation)
 
-**Current implementation (known UX issue):** `WristMenu.OpenReviewKeyboard()` builds A–Z, 0–9, Space, Delete, Clear and Done as a *paginated menu list*, typically seven character buttons per page, with **140-character** notes. The side panel previews the current note. Desktop `Input.inputString` is an optional fallback while the note editor is open; otherwise it isn't polled.
+The old paginated A-Z note entry is replaced by a physical **QWERTY keyboard**
+in a dedicated panel adjacent to the wrist. While typing it temporarily
+replaces the review-detail side page, instead of extending the UI across
+three panels. It shows a live multiline preview and a `0 / 140` counter.
+Input reuses opposite-hand fingertip touches, menu debouncing, haptic taps,
+and scale-aware wrist geometry.
 
-**Planned replacement:** A dedicated floating, readable QWERTY layout, touch/haptic feedback with the opposite hand, Shift, numbers/symbols, space/backspace, safe Clear, Cancel and Done, full note preview/character count and robust draft persistence. Preserve desktop typing support and scale awareness. **Not yet coded.** See [case recovery and UX goals](ROADMAP.md).
+- QWERTY letter rows, **Shift**, **123 / ABC**, Space, Backspace, Done, Cancel,
+  and a two-press-confirmed Clear.
+- Preset tabs: **Mod Menu** (Tag Gun, Speed Boost, Platforms, Tag All, Crasher,
+  general Mod Menu) and **Racism** (Slurs, Hate Speech). Presets **append**
+  categorized notes separated by semicolons. They do not overwrite text.
+- Done and Cancel both return to review details without erasing the draft.
+  Reopening the keyboard on the same case keeps the note; selecting a
+  different case starts a separate note.
+- Desktop typing continues while the note editor is open. The 140-character
+  limit and manual review/report behavior remain unchanged.
+- Keyboard meshes, canvases, and physical keys are allocated once per menu.
+
+**Source-only checkpoint:** Not yet built against live game assemblies or
+validated in-headset. Check hand reach, touch accuracy, player scale,
+key labels, Shift/123 mode, review navigation, and note persistence.
 
 ## Input performance / SteamVR investigation (v0.8.5)
 
