@@ -260,7 +260,25 @@ current Gorilla Tag game assemblies or in a controlled lobby.**
   does not establish remote observability.
 
 
-## Planned (not implemented): FPV replay clips for incident evidence
+## OBS FPV replay capture (implemented in source December 23; untested)
+
+The report and confirmation workflow now requests OBS Replay Buffer clips through
+a localhost-only obs-websocket v5 connection and authenticated handshake when
+configured. It checks that Replay Buffer is running, saves one replay per
+explicit case, receives `ReplayBufferSaved`, copies the actual video into
+the report folder, and writes the clip result to `Info.json` + `Index.json`.
+A failed attempt is recorded as `capture_failed`, separate from the
+manual report. The source connection and filesystem work occur entirely
+off the VR render thread. Menu controls: **Settings > OBS Auto Clips**,
+**Diagnostics > Check OBS Replay**, and **Diagnostics > OBS Clip Status**.
+See [REPORTING](REPORTING.md#obs-replay-setup).
+
+**Pending QA:** compile under actual installed game assemblies, OBS auth
+and replay buffer enabled/disabled, copy/metadata failures, report and
+confirmed detector workflows, actual first-person mirror selection,
+performance, and success/failure UI.
+
+## Earlier replay architecture plan (superseded by OBS implementation)
 
 **Recorder choice update (December 23):** Prefer Medal integration if its
 hotkey/capture workflow can be verified locally; retain authenticated local
@@ -448,3 +466,11 @@ normal jumps. Measure false positives and FPS cost before shipping.
   status and counts. Next: compile with user's current game assemblies and
   verify in VR on multiple scenes; record observed terminal/trigger counts
   and manual normal-exit counterexamples.
+
+## December 23: OBS capture source implementation
+
+- Added `Core/ObsReplayCapture.cs` with authenticated localhost-only obs-websocket 5 JSON protocol, outputs subscription, GetReplayBufferStatus, SaveReplayBuffer and ReplayBufferSaved path event.
+- Added `Core/ClipArchiveResult.cs` and writer callbacks to pass saved report records to a dedicated OBS capture worker. Video files are copied outside the Unity update loop; original OBS files remain intact.
+- Existing report archive serializes Info.json/Index.json clip state updates on its single writer thread only after an actual video file is copied. Failure status persists separately from the manual report.
+- User-facing settings and diagnostics added. Clip-on-decision enabled by default but will fail gracefully until OBS WebSocket authentication and Replay Buffer are configured.
+- Compile/runtime/VR checks still necessary; no claim of video saved until an end-to-end headset test succeeds.
