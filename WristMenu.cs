@@ -1056,6 +1056,13 @@ namespace FuckAllCheatersMenu
                 new MenuEntry("Dismiss", () => OpenReviewDecision(false)),
                 new MenuEntry("Return to Queue", OpenReviewList)
             };
+            if (item.Kind != "MANUAL_SELECTION")
+            {
+                // Confirm means the user reviewed a detector observation,
+                // not that FACM or Gorilla Tag verified cheating.
+                entries.Insert(1, new MenuEntry("Confirm Detection",
+                    () => OpenReviewDecision(true)));
+            }
             OpenSpecial("REVIEW", entries);
         }
 
@@ -1530,8 +1537,9 @@ namespace FuckAllCheatersMenu
                     {
                         _modules.Status = reportLocally
                             ? "Local report queued for " + item.Player
-                            : "Saved local " + (confirmed ? "confirmation" : "dismissal") +
-                                " for " + item.Player;
+                            : confirmed
+                                ? "Confirmed case archive queued for " + item.Player
+                                : "Saved local dismissal for " + item.Player;
                     }
                     _reviewCase = null;
                     _reviewNote = "";
