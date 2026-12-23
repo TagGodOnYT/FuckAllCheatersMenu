@@ -418,3 +418,12 @@ normal jumps. Measure false positives and FPS cost before shipping.
 - Original `BepInEx/FACM-Reports.jsonl`, `FACM-Reports.txt` and `FACM-Evidence.tsv` stay intact as legacy observation/audit streams. Old files are not migrated in this source change.
 - The `suggestedClipBaseName` is metadata only; Medal capture/automatic clip association has **not** been implemented. Never create fake MKV files or relabel MP4 data as MKV.
 - Pending: compile against real assemblies, in-headset manual report, verify report directories + indexed lookup + crash recovery + unusual player IDs.
+
+## December 23: user-confirmed detector cases share the Reports archive (source, VR untested)
+
+- Detector cases now offer **Confirm Detection** (separate from **Report Locally** and **Dismiss**), with the normal explicit YES/NO confirmation screen. Manual Report Gun selections do not show Confirm Detection.
+- A confirmed detector case creates the same date/hour/user-ID/unique-case folder with `Info.txt` and `Info.json` as a manual local report and is indexed in `Reports/Index.json`.
+- `decision: confirmed_by_user` identifies confirmations; `decision: reported_locally` identifies local reports. The `Index.json` includes decision for easy filtering.
+- Confirming an observation does not mark the player as already reported, send a game report, or turn a heuristic into a verified cheat verdict. Dismissed and unreviewed observations do not generate archive folders.
+- Capture integration remains not implemented. Both types reserve a clip filename but record `clipStatus: not_captured` until a real video is present.
+- Still needs compilation and in-game verification.
