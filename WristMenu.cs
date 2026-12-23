@@ -18,6 +18,7 @@ namespace FuckAllCheatersMenu
         private const float KeyboardPressCooldown = 0.20f;
         private const float MenuFingerReleaseSeconds = 0.10f;
         private const float KeyboardFingerReleaseSeconds = 0.04f;
+        private const float PageTransitionReleaseSeconds = 0.15f;
         private const float ProfileRefreshInterval = 0.2f;
         private const int ReviewNoteLimit = 140;
         private const float KeyboardCenterX = 425f;
@@ -101,6 +102,8 @@ namespace FuckAllCheatersMenu
         private readonly MenuOpenInput _openInput;
         private bool _touchReady;
         private float _pointerReleasedAt = -1f;
+        private bool _awaitingPageRelease;
+        private float _pageReleaseStartedAt = -1f;
         private float _openedAt;
         private float _nextPressAt;
 
@@ -457,13 +460,43 @@ namespace FuckAllCheatersMenu
 
             if (!hasPointer)
             {
-                // Tracking loss must never count as a full finger release.
+                // Losing tracking is NOT a release. It cannot unlock the
+                // new page while a hand remains over a button.
                 _touchReady = false;
                 _pointerReleasedAt = -1f;
+                _pageReleaseStartedAt = -1f;
                 return;
             }
 
             float now = Time.unscaledTime;
+            if (_awaitingPageRelease)
+            {
+                // Include unbound button surfaces: a newly opened page may
+                // have swapped the action or hidden a key beneath the finger.
+                // The user must leave the entire interactive area, not just
+                // let one frame of tracking jitter change the hovered key.
+                if (TouchesAnyButton(tip, PointerRadius * playerScale))
+                {
+                    _pageReleaseStartedAt = -1f;
+                }
+                else
+                {
+                    if (_pageReleaseStartedAt < 0f)
+                    {
+                        _pageReleaseStartedAt = now;
+                    }
+
+                    if (now - _pageReleaseStartedAt >= PageTransitionReleaseSeconds)
+                    {
+                        _awaitingPageRelease = false;
+                        _pageReleaseStartedAt = -1f;
+                        _touchReady = true;
+                    }
+                }
+
+                // Never invoke an entry in the same frame as unlocking.
+                return;
+            }
             if (hovered == null)
             {
                 if (_pointerReleasedAt < 0f)
@@ -511,6 +544,30 @@ namespace FuckAllCheatersMenu
                     _log(error.ToString());
                 }
             }
+        }
+
+        private bool TouchesAnyButton(Vector3 tip, float radius)
+        {
+            foreach (PhysicalButton button in _buttons)
+            {
+                if (button.Touches(tip, radius, out _))
+                {
+                    return true;
+                }
+            }
+
+            if (_keyboardOpen)
+            {
+                foreach (PhysicalButton button in _keyboardButtons)
+                {
+                    if (button.Touches(tip, radius, out _))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
 
         private static float GetPlayerScale()
@@ -584,9 +641,7 @@ namespace FuckAllCheatersMenu
         {
             _open = open;
             _root.SetActive(false);
-            _touchReady = false;
-            _pointerReleasedAt = -1f;
-            _openedAt = Time.unscaledTime;
+            ResetNavigationTouch();
         }
 
         private void CloseMenu()
@@ -627,6 +682,8 @@ namespace FuckAllCheatersMenu
         {
             _touchReady = false;
             _pointerReleasedAt = -1f;
+            _awaitingPageRelease = true;
+            _pageReleaseStartedAt = -1f;
             _openedAt = Time.unscaledTime;
         }
 
