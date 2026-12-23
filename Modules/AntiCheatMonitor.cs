@@ -10,6 +10,7 @@ namespace FuckAllCheatersMenu
     internal sealed class AntiCheatMonitor : ILocalModule, IDisposable
     {
         private const string PatchId = "com.nexa.fuckallcheatersmenu.reportobserver";
+        private const int QuestScoreReviewThreshold = 4;
         private static AntiCheatMonitor? _instance;
         private readonly ConcurrentQueue<(string Id, string Reason, string Name)> _pending = new();
         private readonly Dictionary<string, ReportInfo> _reports = new();
@@ -18,7 +19,7 @@ namespace FuckAllCheatersMenu
         private MethodInfo? _target;
         private object? _room;
         private ModuleManager? _manager;
-        public Action<string, string, string, int>? OnAntiCheatSignal { get; set; }
+        public Action<string, string, string, int, bool>? OnAntiCheatSignal { get; set; }
         public bool ShowReports { get; private set; } = true;
         public bool Available => _target != null;
 
@@ -127,18 +128,46 @@ namespace FuckAllCheatersMenu
                 info.LatestReason = cleanReason;
                 info.LastSeenUtc = now;
 
-                // The FIRST observed report is a baseline, not a rising
-                // count. Ignore unchanged/stale values; only a later increase
-                // may create a review case. Never generate alerts from polling.
-                bool increased = info.Count > 1 && info.Count > info.LastEvidenceCount;
-                bool evidenceDue = now - info.LastEvidenceUtc >= TimeSpan.FromSeconds(15);
+                // Track local SendReport observations with this exact reason
+                // separately. It does not expose actual QuestScore RPC volume.
+                bool isQuestScore = cleanReason.IndexOf("UpdateQuestScore",
+                    StringComparison.OrdinalIgnoreCase) >= 0;
+                if (isQuestScore)
+                {
+                    info.QuestScoreReports++;
+                }
+
+                // Normal reasons retain the existing baseline and throttle.
+                // QuestScore needs four observed reports for its own reason,
+                // independent of other reports from the same user.
+                bool increased = isQuestScore
+                    ? info.QuestScoreReports >= QuestScoreReviewThreshold &&
+                        info.QuestScoreReports > info.LastQuestScoreEvidenceCount
+                    : info.Count > 1 && info.Count > info.LastEvidenceCount;
+                bool evidenceDue = isQuestScore
+                    ? now - info.LastQuestScoreEvidenceUtc >= TimeSpan.FromSeconds(15)
+                    : now - info.LastEvidenceUtc >= TimeSpan.FromSeconds(15);
+
                 if (increased && evidenceDue)
                 {
-                    info.LastEvidenceCount = info.Count;
-                    info.LastEvidenceUtc = now;
+                    int observedCount;
+                    if (isQuestScore)
+                    {
+                        info.LastQuestScoreEvidenceCount = info.QuestScoreReports;
+                        info.LastQuestScoreEvidenceUtc = now;
+                        observedCount = info.QuestScoreReports;
+                    }
+                    else
+                    {
+                        info.LastEvidenceCount = info.Count;
+                        info.LastEvidenceUtc = now;
+                        observedCount = info.Count;
+                    }
+
                     try
                     {
-                        OnAntiCheatSignal?.Invoke(report.Id, report.Name, cleanReason, info.Count);
+                        OnAntiCheatSignal?.Invoke(report.Id, report.Name,
+                            cleanReason, observedCount, isQuestScore);
                     }
                     catch (Exception error)
                     {
@@ -205,6 +234,9 @@ namespace FuckAllCheatersMenu
             public DateTime LastSeenUtc;
             public DateTime LastEvidenceUtc;
             public int LastEvidenceCount;
+            public int QuestScoreReports;
+            public DateTime LastQuestScoreEvidenceUtc;
+            public int LastQuestScoreEvidenceCount;
         }
     }
 }
