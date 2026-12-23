@@ -101,7 +101,8 @@ namespace FuckAllCheatersMenu
 
             // A user assertion never modifies the detector's original event.
             string reviewId = Guid.NewGuid().ToString("N");
-            DateTime timestamp = DateTime.UtcNow;
+            DateTimeOffset localTimestamp = DateTimeOffset.Now;
+            DateTime timestamp = localTimestamp.UtcDateTime;
             string decision = reportLocally ? "REPORTED LOCALLY" :
                 confirmed ? "CONFIRMED BY USER" : "DISMISSED BY USER";
             var json = new StringBuilder(650);
@@ -147,6 +148,26 @@ namespace FuckAllCheatersMenu
 
             if (reportLocally)
             {
+                // The explicit, user-confirmed report is archived in its own
+                // directory. Detector observations and dismissals remain in
+                // the legacy audit stream and do not create report folders.
+                _writer.EnqueueManualReport(new ReportArchive.Report
+                {
+                    ReportId = reviewId,
+                    TimestampUtc = timestamp.ToString("O", CultureInfo.InvariantCulture),
+                    TimestampLocal = localTimestamp.ToString("O", CultureInfo.InvariantCulture),
+                    DetectedUtc = item.DetectedAt.ToString("O", CultureInfo.InvariantCulture),
+                    UserId = item.UserId,
+                    PlayerName = item.Player,
+                    RoomCode = item.RoomCode,
+                    Kind = item.Kind,
+                    Reason = item.Reason,
+                    Note = Clean(note, 160),
+                    PeakSpeed = item.PeakSpeed.HasValue &&
+                        !float.IsNaN(item.PeakSpeed.Value) &&
+                        !float.IsInfinity(item.PeakSpeed.Value)
+                        ? item.PeakSpeed : null
+                });
                 OnUserReported?.Invoke(item.UserId);
             }
             return true;
