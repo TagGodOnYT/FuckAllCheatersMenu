@@ -40,6 +40,8 @@ namespace FuckAllCheatersMenu
             public float? PeakSpeed;
             [DataMember(Name = "clipStatus")] public string ClipStatus = "not_captured";
             [DataMember(Name = "clipFile")] public string ClipFile = "";
+            [DataMember(Name = "clipError")] public string ClipError = "";
+            [DataMember(Name = "clipCapturedUtc")] public string ClipCapturedUtc = "";
             [DataMember(Name = "suggestedClipBaseName")] public string SuggestedClipBaseName = "";
             [DataMember(Name = "relativeDirectory")] public string RelativeDirectory = "";
         }
@@ -117,6 +119,78 @@ namespace FuckAllCheatersMenu
                 _index.Reports.Remove(item);
                 throw;
             }
+        }
+
+        // Called only on IncidentFileWriter's worker thread, in the same
+        // sequence as Save(). Never mutate Index.json from OBS's worker.
+        internal void UpdateClip(ClipArchiveResult result)
+        {
+            EnsureIndexLoaded();
+            IndexEntry? indexed = _index!.Reports.Find(entry =>
+                entry.ReportId == result.ReportId);
+            if (indexed == null)
+            {
+                throw new IOException("Report missing from index: " + result.ReportId);
+            }
+
+            string rootPrefix = _root.TrimEnd(Path.DirectorySeparatorChar) +
+                Path.DirectorySeparatorChar;
+            string directory = Path.GetFullPath(Path.Combine(_root,
+                indexed.Directory.Replace('/', Path.DirectorySeparatorChar)));
+            if (!directory.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new IOException("Unsafe report archive location");
+            }
+
+            string infoPath = Path.Combine(directory, "Info.json");
+            Report report = ReadObject<Report>(infoPath);
+            if (report.ReportId != result.ReportId)
+            {
+                throw new IOException("Clip report ID mismatch");
+            }
+
+            if (result.Status == "saved")
+            {
+                if (string.IsNullOrWhiteSpace(result.ClipFile) ||
+                    Path.GetFileName(result.ClipFile) != result.ClipFile ||
+                    !File.Exists(Path.Combine(directory, result.ClipFile)))
+                {
+                    throw new IOException("Clip filename or file verification failed");
+                }
+                report.ClipStatus = "saved";
+                report.ClipFile = result.ClipFile;
+                report.ClipError = "";
+                report.ClipCapturedUtc = DateTime.UtcNow.ToString("O",
+                    CultureInfo.InvariantCulture);
+            }
+            else
+            {
+                report.ClipStatus = "capture_failed";
+                report.ClipFile = "";
+                report.ClipError = result.Error.Length <= 130
+                    ? result.Error : result.Error.Substring(0, 130);
+            }
+
+            string temp = infoPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                WriteObject(temp, report);
+                File.Replace(temp, infoPath, null);
+            }
+            finally
+            {
+                if (File.Exists(temp))
+                {
+                    File.Delete(temp);
+                }
+            }
+
+            // The individual report remains canonical if the index update
+            // cannot complete; next load reconciles from Info.json.
+            indexed.ClipStatus = report.ClipStatus;
+            SaveIndex();
+            File.WriteAllText(Path.Combine(directory, "Info.txt"),
+                BuildReadable(report), Encoding.UTF8);
         }
 
         private void EnsureIndexLoaded()
@@ -306,9 +380,18 @@ namespace FuckAllCheatersMenu
                 : "REPORTED LOCALLY (manual user assessment)"));
             text.AppendLine("Cheating proof: NOT ESTABLISHED by this record");
             text.AppendLine("Game report   : NOT SENT");
-            text.AppendLine("Video         : NOT CAPTURED");
-            text.AppendLine("Clip name     : " + report.SuggestedClipBaseName +
-                " (extension depends on recorder output)");
+            text.AppendLine("Video         : " +
+                (report.ClipStatus == "saved" ? "SAVED" :
+                    report.ClipStatus == "capture_failed" ? "CAPTURE FAILED" :
+                    "NOT CAPTURED"));
+            text.AppendLine("Clip file     : " +
+                (string.IsNullOrEmpty(report.ClipFile)
+                    ? "(none)" : report.ClipFile));
+            if (!string.IsNullOrEmpty(report.ClipError))
+            {
+                text.AppendLine("Clip error    : " + report.ClipError);
+            }
+            text.AppendLine("Suggested clip: " + report.SuggestedClipBaseName);
             text.AppendLine("============================================================");
             return text.ToString();
         }
