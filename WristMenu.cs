@@ -35,6 +35,7 @@ namespace FuckAllCheatersMenu
         private readonly GameObject _sidePanel;
         private readonly Renderer _sideRenderer;
         private readonly Text _sideText;
+        private readonly Text _profileStatusText;
         private readonly PhysicalButton[] _buttons;
         private readonly ModuleManager _modules;
         private readonly LocalDiagnostics _diagnostics;
@@ -149,6 +150,17 @@ namespace FuckAllCheatersMenu
             _sideText.supportRichText = false;
             _sideText.resizeTextForBestFit = true;
             _sideText.resizeTextMinSize = 10;
+
+            // Separate status text keeps PLAYER LEFT red without enabling
+            // rich-text markup in player names or incident details.
+            _profileStatusText = AddText("PLAYER LEFT", -124f, 17, font);
+            _profileStatusText.rectTransform.anchoredPosition = new Vector2(306f, -124f);
+            _profileStatusText.rectTransform.sizeDelta = new Vector2(246f, 29f);
+            _profileStatusText.alignment = TextAnchor.MiddleLeft;
+            _profileStatusText.fontStyle = FontStyle.Bold;
+            _profileStatusText.color = new Color32(255, 75, 88, 255);
+            _profileStatusText.gameObject.SetActive(false);
+
             _sidePanel.SetActive(false);
             _sideText.gameObject.SetActive(false);
 
@@ -570,17 +582,40 @@ namespace FuckAllCheatersMenu
                 return;
             }
 
+            // Check Photon room membership independently from avatar presence:
+            // a temporarily hidden/destroyed rig is not a player disconnect.
+            bool sameRoom = PhotonNetwork.InRoom &&
+                PhotonNetwork.CurrentRoom != null &&
+                PhotonNetwork.CurrentRoom.Name == selected.RoomCode;
+            if (!sameRoom)
+            {
+                FreezeProfile("ROOM LEFT");
+                return;
+            }
+
+            bool stillConnected = false;
+            foreach (var member in PhotonNetwork.PlayerList)
+            {
+                if (member != null && member.UserId == selected.UserId)
+                {
+                    stillConnected = true;
+                    break;
+                }
+            }
+
+            if (!stillConnected)
+            {
+                FreezeProfile("PLAYER LEFT");
+                return;
+            }
+
             VRRig? rig = selected.Rig;
-            if (!PhotonNetwork.InRoom || PhotonNetwork.CurrentRoom == null ||
-                PhotonNetwork.CurrentRoom.Name != selected.RoomCode ||
-                rig == null || !rig.gameObject.activeInHierarchy ||
+            if (rig == null || !rig.gameObject.activeInHierarchy ||
                 rig.isLocal || rig.Creator == null ||
                 rig.Creator.UserId != selected.UserId)
             {
-                _sideText.text = "PLAYER INSPECTOR\n\n" +
-                    selected.Name + "\n" + selected.UserId +
-                    "\n\nPlayer left or the rig is unavailable.";
-                _activeProfile = null;
+                // Keep the last known snapshot while remote rig data is missing.
+                // The player remains in the Photon room, so do NOT mark them left.
                 return;
             }
 
@@ -634,6 +669,16 @@ namespace FuckAllCheatersMenu
             }
         }
 
+        private void FreezeProfile(string status)
+        {
+            // Preserve name, ID, room, ping, FPS and *both* AC totals at
+            // their last live values. Only the heading and status change.
+            _sideText.text = _sideText.text.Replace("[LIVE]", "[LAST SEEN]");
+            _profileStatusText.text = status;
+            _profileStatusText.gameObject.SetActive(true);
+            _activeProfile = null;
+        }
+
         public void OpenReportDraft(PlayerTargeting.SelectedPlayer player)
         {
             _reviews.Offer("MANUAL_SELECTION", player.UserId,
@@ -668,6 +713,7 @@ namespace FuckAllCheatersMenu
         private void ShowSidePanel(string info)
         {
             _activeProfile = null;
+            _profileStatusText.gameObject.SetActive(false);
             _sideText.text = info;
             _sidePanel.SetActive(true);
             _sideText.gameObject.SetActive(true);
@@ -677,6 +723,7 @@ namespace FuckAllCheatersMenu
         public void HideSidePanel()
         {
             _activeProfile = null;
+            _profileStatusText.gameObject.SetActive(false);
             _sidePanel.SetActive(false);
             _sideText.gameObject.SetActive(false);
             _buttons[PageSize + 3].Bind(null);
