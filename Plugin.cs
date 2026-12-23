@@ -104,6 +104,7 @@ namespace FuckAllCheatersMenu
         {
             _watchdog?.Beat("FACM memory guard");
             _antiCrash?.TickMemoryPressure();
+            _antiCrash?.TickSignalQuarantine();
             _watchdog?.Beat("FACM module updates");
             _modules.Tick(Time.unscaledDeltaTime);
             if (_menu == null || !_menu.IsAlive)
