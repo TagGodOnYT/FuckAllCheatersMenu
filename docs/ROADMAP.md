@@ -427,3 +427,24 @@ normal jumps. Measure false positives and FPS cost before shipping.
 - Confirming an observation does not mark the player as already reported, send a game report, or turn a heuristic into a verified cheat verdict. Dismissed and unreviewed observations do not generate archive folders.
 - Capture integration remains not implemented. Both types reserve a clip filename but record `clipStatus: not_captured` until a real video is present.
 - Still needs compilation and in-game verification.
+
+## December 23: safer departure-location detection (source committed, VR untested)
+
+- Replaced the brittle hardcoded computer/exit scene-object paths with runtime
+  `GorillaComputerTerminal`, `GorillaNetworkLeaveRoomTrigger`,
+  `GorillaNetworkDisconnectTrigger` and `GorillaNetworkJoinTrigger` Unity
+  component discovery. Components are matched by actual runtime type, not by
+  object name. Discovered locations refresh every 15 seconds.
+- Increased conservative proximity exclusions to 6.5m for physical terminals
+  and 5.5m for localized exit/transition trigger volumes. Last remote
+  head position must still be fresh; unresolvable components report UNKNOWN.
+- Removed automatically offered `POSSIBLE_MOD_MENU_EXIT` and
+  `POSSIBLE_ANTI_STAFF_EXIT` cases from generic Photon leave callbacks:
+  normal room exits away from computers were triggering too many false cases.
+  All retained far-away departures now have cause UNKNOWN and are logged
+  only when Save Local Evidence is enabled. They do not generate alerts,
+  confirmed detections or reports. Verified staff timing is only context.
+- Diagnostics > Departure Coverage now exposes actual component resolution
+  status and counts. Next: compile with user's current game assemblies and
+  verify in VR on multiple scenes; record observed terminal/trigger counts
+  and manual normal-exit counterexamples.
