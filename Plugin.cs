@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace FuckAllCheatersMenu
 {
-    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.8.29")]
+    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.8.30")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private WristMenu? _menu;
@@ -38,7 +38,14 @@ namespace FuckAllCheatersMenu
                 Path.Combine(Paths.BepInExRootPath, "FACM-Reports.jsonl"),
                 Path.Combine(Paths.GameRootPath, "Reports"),
                 saveEvidence);
-            _antiCrash = new AntiCrash(message => Logger.LogInfo(message));
+            bool signalQuarantine = Config.Bind("Protection",
+                "QuarantineMalformedSignalFloods", true,
+                "Temporarily skip GTSignalRelay event codes from a remote actor only " +
+                "after 8 malformed-data exceptions in 2 seconds. " +
+                "Quarantine lasts 3 seconds; affects only that event handler. " +
+                "Disable if it interferes with legitimate room features. Restart to apply.").Value;
+            _antiCrash = new AntiCrash(message => Logger.LogInfo(message),
+                signalQuarantine);
             _antiCrash.OnUnsafeNetworkEvent = (reason, sender) => _safety?.NetworkGuard(reason, sender);
             _diagnostics = new LocalDiagnostics(message => Logger.LogInfo(message));
             _settings = new LocalMenuSettings(Config);
@@ -95,9 +102,10 @@ namespace FuckAllCheatersMenu
                 _watchdog = new HangWatchdog(Path.Combine(Paths.BepInExRootPath, "FACM-Hang.log"),
                     message => Logger.LogInfo(message));
             }
-            Logger.LogInfo("FACM 0.8.29 local evidence and optional OBS Replay Buffer capture; " +
-                "automatic incident files " + (saveEvidence.Value ? "ON" : "OFF") +
-                "; protection remains on.");
+            Logger.LogInfo("FACM 0.8.30 targeted malformed-signal flood quarantine " +
+                (signalQuarantine ? "ON" : "OFF") +
+                "; automatic incident files " + (saveEvidence.Value ? "ON" : "OFF") +
+                "; OBS replay integration available.");
         }
 
         private void LateUpdate()
