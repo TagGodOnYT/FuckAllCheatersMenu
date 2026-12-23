@@ -262,6 +262,14 @@ current Gorilla Tag game assemblies or in a controlled lobby.**
 
 ## Planned (not implemented): FPV replay clips for incident evidence
 
+**Recorder choice update (December 23):** Prefer Medal integration if its
+hotkey/capture workflow can be verified locally; retain authenticated local
+OBS WebSocket as an optional fallback. No capture provider is connected yet.
+The dedicated per-user report archive now reserves a suggested clip basename
+but does not claim a video was created. Copy captured video into the
+associated report folder without moving Medal's original or changing
+MP4/MKV containers by renaming extensions.
+
 **Goal:** Add optional first-person-view (FPV) video clips to supplement
 locally recorded incidents and manual review notes. Footage is contextual
 evidence, **not** automatic proof that a player cheated, and must not alter
@@ -399,3 +407,14 @@ normal jumps. Measure false positives and FPS cost before shipping.
 - Pointer tracking loss never rearms an action; page transitions reset the latch.
 - Safety has only active evidence/alert switches. Status-only Report File Status and Departure Coverage moved to Diagnostics; anti-crash remains permanently enabled.
 - Source committed, compilation and headset QA still outstanding.
+
+## December 23: dedicated indexed local-report archive (source complete, VR untested)
+
+- Added `Core/ReportArchive.cs`, wired from an explicit **Report Locally** decision in `Core/IncidentReviewQueue.cs`.
+- Output root: `<Gorilla Tag>/Reports/Index.json` and `Reports/YYYY-MM-DD/HH/<safe-userid>/HHmmssfff_<reportid>/Info.txt` + `Info.json`.
+- ISO date sorts naturally; hour is local 24-hour time. Store UTC and local offset in report details.
+- Unique case folders prevent overwrite when the same user is reported twice within the hour. User-controlled notes and identifiers are sanitized for Windows file paths.
+- Reports are archived by `IncidentFileWriter`'s background thread with a separate manual queue; overload of automated evidence does not silently drop explicit local reports. Index is written by same-volume atomic replacement and reconciled against saved `Info.json` on first report after launch.
+- Original `BepInEx/FACM-Reports.jsonl`, `FACM-Reports.txt` and `FACM-Evidence.tsv` stay intact as legacy observation/audit streams. Old files are not migrated in this source change.
+- The `suggestedClipBaseName` is metadata only; Medal capture/automatic clip association has **not** been implemented. Never create fake MKV files or relabel MP4 data as MKV.
+- Pending: compile against real assemblies, in-headset manual report, verify report directories + indexed lookup + crash recovery + unusual player IDs.
