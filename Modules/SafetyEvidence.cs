@@ -13,8 +13,12 @@ namespace FuckAllCheatersMenu
     // User IDs and reasons are stored locally; never sent to other players.
     internal sealed class SafetyEvidence : ILocalModule, IDisposable
     {
-        private const float SampleInterval = 0.25f;
-        private const int RequiredConsecutiveSamples = 3;
+        // 50 Hz sampling; a sustained speed anomaly needs 0.15 seconds
+        // rather than the former 3 x 0.25-second snapshots.
+        private const float SampleInterval = 0.02f;
+        private const float RequiredMovementDuration = 0.15f;
+        private const float TransientMinimumMeters = 2.0f;
+        private const float TransientMinimumMetersPerSecond = 70f;
         private readonly ConcurrentQueue<Observation> _pending = new();
         private readonly Dictionary<string, MotionSample> _motion = new();
         private readonly Dictionary<string, float> _lastEvent = new();
@@ -65,7 +69,7 @@ namespace FuckAllCheatersMenu
         {
             internal Vector3 Position;
             internal float Time;
-            internal int Consecutive;
+            internal float OverspeedStartedAt = -1f;
             internal float Highest;
             internal float LastAlert;
             internal string Role = "";
@@ -149,17 +153,22 @@ namespace FuckAllCheatersMenu
         }
 
         private void FlagMovement(string id, string name, float speed,
-            float threshold, string role)
+            float threshold, string role, bool transient = false)
         {
             if (_pending.Count >= 256)
             {
                 return;
             }
 
-            string reason = "Sustained horizontal head speed " +
-                speed.ToString("F1", CultureInfo.InvariantCulture) + " m/s exceeds " +
-                threshold.ToString("F1", CultureInfo.InvariantCulture) + " m/s " +
-                role + " allowance (3 samples; falling excluded; unverified)";
+            string reason = transient
+                ? "Brief remote rig displacement " +
+                    speed.ToString("F1", CultureInfo.InvariantCulture) +
+                    " m/s (" + role + "; single-sample teleport candidate; unverified)"
+                : "Sustained horizontal head speed " +
+                    speed.ToString("F1", CultureInfo.InvariantCulture) + " m/s exceeds " +
+                    threshold.ToString("F1", CultureInfo.InvariantCulture) +
+                    " m/s " + role +
+                    " allowance (0.15s observation; falling excluded; unverified)";
             _pending.Enqueue(new Observation("MOVEMENT_ANOMALY", id, name,
                 reason, 60f, speed, _roomCodeSnapshot, threshold, role));
         }
@@ -496,7 +505,7 @@ namespace FuckAllCheatersMenu
                 _room = room;
                 _motion.Clear();
                 _lastEvent.Clear();
-                _nextMotionSample = Time.unscaledTime + 2f;
+                _nextMotionSample = Time.unscaledTime + 0.2f;
             }
 
             if (room != null && _movementChecks && Time.unscaledTime >= _nextMotionSample)
@@ -654,11 +663,10 @@ namespace FuckAllCheatersMenu
                 }
 
                 float dt = now - sample.Time;
-                if (sample.Role != allowance.Role || dt < 0.16f || dt > 0.9f)
+                if (sample.Role != allowance.Role || dt < 0.004f || dt > 0.30f)
                 {
-                    // Reset across role changes, stalled frame updates and
-                    // fresh snapshots; don't combine unlike contexts.
-                    sample.Consecutive = 0;
+                    // Never compare stale snapshots or unlike roles.
+                    sample.OverspeedStartedAt = -1f;
                     sample.Highest = 0f;
                 }
                 else
@@ -667,34 +675,56 @@ namespace FuckAllCheatersMenu
                     float verticalSpeed = movement.y / dt;
                     float horizontalSpeed = MovementSpeedPolicy.HorizontalSpeed(
                         movement.x, movement.z, dt);
-
-                    // Gravity is not cheating: ignore sustained descending
-                    // movement altogether instead of letting falling speed
-                    // produce a fake extreme head-velocity reading.
                     bool falling = verticalSpeed <=
                         MovementSpeedPolicy.FallingVerticalMetersPerSecond;
-                    if (!falling && !float.IsInfinity(horizontalSpeed) &&
-                        !float.IsNaN(horizontalSpeed) &&
-                        horizontalSpeed > allowance.HorizontalThreshold)
-                    {
-                        sample.Consecutive++;
-                        sample.Highest = Mathf.Max(sample.Highest, horizontalSpeed);
-                    }
-                    else
-                    {
-                        sample.Consecutive = 0;
-                        sample.Highest = 0f;
-                    }
+                    bool validSpeed = !float.IsInfinity(horizontalSpeed) &&
+                        !float.IsNaN(horizontalSpeed);
 
-                    if (sample.Consecutive >= RequiredConsecutiveSamples &&
-                        now - sample.LastAlert > 60f)
+                    // A Tag Gun may move the local player to the victim for
+                    // only one or two frames. This separate, very high
+                    // displacement threshold does not require sustained speed.
+                    bool transient = !falling && validSpeed &&
+                        new Vector2(movement.x, movement.z).magnitude >=
+                            TransientMinimumMeters &&
+                        horizontalSpeed >= Mathf.Max(
+                            TransientMinimumMetersPerSecond,
+                            allowance.HorizontalThreshold * 3f);
+
+                    if (transient && now - sample.LastAlert > 60f)
                     {
                         sample.LastAlert = now;
                         FlagMovement(id,
-                            AntiCheatMonitor.Clean(player.SanitizedNickName ?? player.NickName ?? "Player", 32),
-                            sample.Highest, allowance.HorizontalThreshold,
-                            allowance.Role);
-                        sample.Consecutive = 0;
+                            AntiCheatMonitor.Clean(player.SanitizedNickName ??
+                                player.NickName ?? "Player", 32),
+                            horizontalSpeed, allowance.HorizontalThreshold,
+                            allowance.Role, true);
+                        sample.OverspeedStartedAt = -1f;
+                        sample.Highest = 0f;
+                    }
+                    else if (!falling && validSpeed &&
+                        horizontalSpeed > allowance.HorizontalThreshold)
+                    {
+                        if (sample.OverspeedStartedAt < 0f)
+                        {
+                            sample.OverspeedStartedAt = sample.Time;
+                        }
+                        sample.Highest = Mathf.Max(sample.Highest, horizontalSpeed);
+                        if (now - sample.OverspeedStartedAt >= RequiredMovementDuration &&
+                            now - sample.LastAlert > 60f)
+                        {
+                            sample.LastAlert = now;
+                            FlagMovement(id,
+                                AntiCheatMonitor.Clean(player.SanitizedNickName ??
+                                    player.NickName ?? "Player", 32),
+                                sample.Highest, allowance.HorizontalThreshold,
+                                allowance.Role);
+                            sample.OverspeedStartedAt = -1f;
+                            sample.Highest = 0f;
+                        }
+                    }
+                    else
+                    {
+                        sample.OverspeedStartedAt = -1f;
                         sample.Highest = 0f;
                     }
                 }
