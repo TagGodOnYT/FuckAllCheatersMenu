@@ -125,25 +125,13 @@ namespace FuckAllCheatersMenu
             }
 
             Directory.CreateDirectory(_root);
-            if (File.Exists(_indexPath))
-            {
-                try
-                {
-                    IndexDocument loaded = ReadObject<IndexDocument>(_indexPath);
-                    if (loaded.Schema == IndexSchema && loaded.Reports != null)
-                    {
-                        _index = loaded;
-                        return;
-                    }
-                }
-                catch (Exception)
-                {
-                    // Malformed or partially written index is recoverable from
-                    // the independently saved per-report Info.json files.
-                }
-            }
 
+            // Reconcile the index with the source-of-truth report folders once
+            // per launch, on the background writer. This recovers a report
+            // whose Info.json survived a crash before Index.json was replaced,
+            // and removes index entries whose report folders were deleted.
             var rebuilt = new IndexDocument();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (string file in Directory.EnumerateFiles(_root,
                 "Info.json", SearchOption.AllDirectories))
             {
@@ -151,7 +139,8 @@ namespace FuckAllCheatersMenu
                 {
                     Report report = ReadObject<Report>(file);
                     if (report.Schema == ReportSchema &&
-                        !string.IsNullOrEmpty(report.ReportId))
+                        !string.IsNullOrEmpty(report.ReportId) &&
+                        seen.Add(report.ReportId))
                     {
                         rebuilt.Reports.Add(ToIndexEntry(report));
                     }
@@ -162,6 +151,8 @@ namespace FuckAllCheatersMenu
                 }
             }
 
+            rebuilt.Reports.Sort((a, b) =>
+                StringComparer.Ordinal.Compare(a.TimestampUtc, b.TimestampUtc));
             _index = rebuilt;
             SaveIndex();
         }
