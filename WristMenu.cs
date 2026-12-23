@@ -1528,9 +1528,10 @@ namespace FuckAllCheatersMenu
                 {
                     if (_reviews.Complete(item, confirmed, _reviewNote, reportLocally))
                     {
-                        _modules.Status = "Saved local " +
-                            (reportLocally ? "report" : confirmed ? "confirmation" : "dismissal") +
-                            " for " + item.Player;
+                        _modules.Status = reportLocally
+                            ? "Local report queued for " + item.Player
+                            : "Saved local " + (confirmed ? "confirmation" : "dismissal") +
+                                " for " + item.Player;
                     }
                     _reviewCase = null;
                     _reviewNote = "";
