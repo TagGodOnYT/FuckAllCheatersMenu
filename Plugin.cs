@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace FuckAllCheatersMenu
 {
-    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.8.27")]
+    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.8.29")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private WristMenu? _menu;
@@ -95,8 +95,9 @@ namespace FuckAllCheatersMenu
                 _watchdog = new HangWatchdog(Path.Combine(Paths.BepInExRootPath, "FACM-Hang.log"),
                     message => Logger.LogInfo(message));
             }
-            Logger.LogInfo("FACM 0.8.26 stable hand-axis local guns; local incident file capture is " +
-                (saveEvidence.Value ? "ON" : "OFF") + "; protection remains on.");
+            Logger.LogInfo("FACM 0.8.29 local evidence and optional OBS Replay Buffer capture; " +
+                "automatic incident files " + (saveEvidence.Value ? "ON" : "OFF") +
+                "; protection remains on.");
         }
 
         private void LateUpdate()
