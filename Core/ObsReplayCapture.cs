@@ -311,7 +311,16 @@ namespace FuckAllCheatersMenu
                 (authentication.Length == 0 ? "" :
                     ",\"authentication\":\"" + authentication + "\"") +
                 "}}", token);
-            Packet identified = Receive(socket, token);
+            Packet identified;
+            try
+            {
+                identified = Receive(socket, token);
+            }
+            catch (IOException)
+            {
+                throw new IOException("OBS rejected WebSocket identification; check the password");
+            }
+
             if (identified.Op != 2)
             {
                 throw new IOException("OBS WebSocket authentication failed");
