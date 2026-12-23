@@ -31,6 +31,20 @@ namespace FuckAllCheatersMenu
         private readonly ConfigEntry<bool> _saveEvidence;
         private readonly IncidentReviewQueue _reviews;
         internal IncidentReviewQueue Reviews => _reviews;
+        internal Action<ReportArchive.Report>? OnReportArchived
+        {
+            get => _writer.OnReportArchived;
+            set => _writer.OnReportArchived = value;
+        }
+        internal Action<ClipArchiveResult, bool, string>? OnClipUpdated
+        {
+            get => _writer.OnClipUpdated;
+            set => _writer.OnClipUpdated = value;
+        }
+        internal void QueueClipUpdate(ClipArchiveResult update)
+        {
+            _writer.EnqueueClipUpdate(update);
+        }
         private object? _room;
         private volatile string _roomCodeSnapshot = "";
         private float _nextMotionSample;
