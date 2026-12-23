@@ -139,6 +139,28 @@ If **Player B sent an unusual event shortly before the anomaly**, store **"possi
 
 Distinguish **no visible movement** from **no new serialized rig state**. A player can stand perfectly still while continuing to send valid pose updates. A frozen rig can also result from an application stall, headset interruption, lost/reordered packets or delayed serialization. One second is a research observation window, **not** proof of ghost mode or 1,000 ms ping. Correlate updates with independent, successfully processed game interactions, and validate in consenting private test rooms.
 
+## Responsive departures (v0.8.28, source only)
+
+The optional `Safety > Disconnect Evidence` observer monitors **incoming Photon
+RPC and serialized-state events**, but intentionally **ignores players who
+stopped responding well before leaving**. Only departures from a regular
+state stream (6 or more consecutive updates no more than a second apart),
+with the latest state update within **0.75 seconds** of `OnPlayerLeftRoom`,
+are kept as `responsive_departure_unverified`. Inactive player transitions
+are excluded. This is a low-level observation for investigating possible
+mod-menu-initiated exits and anti-report features, **not proof** of any mod.
+
+All retained departures are written to the existing bounded JSONL/text/TSV
+evidence writer only if `Save Local Evidence` is enabled. No alert, review
+case, report, or punishment is generated from a responsive departure alone.
+Normal Leave Room behavior can look exactly the same. The next useful step
+is **independent correlation** with a known preceding trigger (for example
+a validated report-button proximity or verified staff arrival), while
+excluding normal game transitions. No such trigger is implemented yet.
+
+**No in-game validation yet.** Photon event codes and timing still require
+compilation and controlled headset observations.
+
 ## Research: staff avoidance and anti-report disconnect (not implemented)
 
 Pixelyth's [`Safety.cs`](https://github.com/PixelCattt/Pixelyth-Menu/blob/master/Mods/Safety.cs) shows anti-moderator cosmetics checks and anti-report button-hand proximity checks followed by a room exit. FACM can research join/leave *correlation*, but other players can quit, move through map portals, lose connectivity or leave away from GorillaComputer.
