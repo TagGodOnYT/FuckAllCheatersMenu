@@ -1,3 +1,26 @@
+## Physical button input cooldown (December 23 source update)
+
+All ordinary wrist menu buttons now share a **0.65-second activation
+cooldown**. The QWERTY note keyboard uses a separate **0.20-second
+cooldown**, so typing remains practical. Pressing a button disarms input
+until the pointer has been completely clear of all buttons for 0.10
+seconds (0.04 seconds for the keyboard). A tracking-loss frame does not
+count as a release. Opening and navigating pages also clears the
+finger-release latch; a fingertip hovering over a newly rebound button
+cannot immediately activate it.
+
+The one-second **DEL / HOLD** long-press erase still works independently,
+with a separate haptic pulse. The cooldown and input debounce are
+implemented in source, but need validation in VR.
+
+## Safety menu organization (December 23 source update)
+
+Safety contains **VR Safety Alerts**, **Movement Evidence**, **Save Local
+Evidence**, **Mass Tag Evidence**, and **Disconnect Evidence**. Two
+read-only status actions, **Report File Status** and **Departure
+Coverage**, now live under **Diagnostics** alongside Show FPS.
+Anti-crash protection stays always enabled and is not user-toggleable.
+
 # VR menu, player selection, and input
 
 > A consolidated guide for FACM's wrist menu, local Profile/Report Guns, notifications, and note entry. **Later checkpoints take precedence over older aiming and mounting designs.** This documentation is based on repository source and needs verification in headset.
