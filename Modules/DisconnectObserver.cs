@@ -16,8 +16,9 @@ namespace FuckAllCheatersMenu.Modules
         private const byte StateEventCode = 201;
         private const byte ReliableStateEventCode = 206;
         private const float StateRegularGapSeconds = 1.0f;
-        private const float PreLeaveSilenceSeconds = 2.5f;
-        private const float MaxRelevantSilenceSeconds = 30f;
+        // An active pose stream immediately before departure is the only
+        // candidate we keep. Long silent periods are intentionally ignored.
+        private const float ResponsiveBeforeLeaveSeconds = 0.75f;
         private const int MinRegularStateStreak = 6;
         private const float RosterRefreshSeconds = 1f;
 
@@ -194,7 +195,8 @@ namespace FuckAllCheatersMenu.Modules
         public void OnPlayerLeftRoom(Player otherPlayer)
         {
             if (!_enabled || _room == null || otherPlayer == null ||
-                otherPlayer.IsLocal || !PhotonNetwork.InRoom)
+                otherPlayer.IsLocal || !PhotonNetwork.InRoom ||
+                !ReferenceEquals(_room, PhotonNetwork.CurrentRoom))
             {
                 return;
             }
@@ -203,38 +205,33 @@ namespace FuckAllCheatersMenu.Modules
             _players.TryGetValue(otherPlayer.ActorNumber, out Activity? previous);
             _players.Remove(otherPlayer.ActorNumber);
 
-            if (_departures.Count >= 32)
+            // Filter OUT the stalled/silent departures. We are investigating
+            // players who were still transmitting normally immediately before
+            // leaving, not trying to diagnose crashes or application shutdowns.
+            // An inactive Photon player is not necessarily a normal room exit.
+            if (previous == null || otherPlayer.IsInactive ||
+                previous.StateStreak < MinRegularStateStreak ||
+                previous.LastStateAt < 0f ||
+                now - previous.LastStateAt > ResponsiveBeforeLeaveSeconds ||
+                _departures.Count >= 32)
             {
                 return;
             }
 
-            float? stateGap = previous != null && previous.LastStateAt >= 0f
-                ? Mathf.Max(0f, now - previous.LastStateAt) : null;
-            float? rpcGap = previous != null && previous.LastRpcAt >= 0f
+            float stateGap = Mathf.Max(0f, now - previous.LastStateAt);
+            float? rpcGap = previous.LastRpcAt >= 0f
                 ? Mathf.Max(0f, now - previous.LastRpcAt) : null;
-            bool observedRegularState = previous != null &&
-                previous.StateStreak >= MinRegularStateStreak;
-            bool streamStopped = observedRegularState && stateGap.HasValue &&
-                stateGap.Value >= PreLeaveSilenceSeconds &&
-                stateGap.Value <= MaxRelevantSilenceSeconds;
 
-            // The server's leave/inactive notification is an outcome; it does
-            // not tell observers whether someone quit, crashed, lost Wi-Fi,
-            // was kicked, or suppressed position serialization.
-            string classification = streamStopped
-                ? "state_stream_stopped_before_leave"
-                : stateGap.HasValue && stateGap.Value < PreLeaveSilenceSeconds
-                    ? "state_seen_near_leave"
-                    : "insufficient_state_telemetry";
-
+            // Ordinary Leave Room and a mod-triggered leave can both produce
+            // exactly this pattern. Keep it as an unverified observation.
             _departures.Enqueue(new RemoteDepartureEvidence(
                 DateTime.UtcNow, _roomCode,
-                otherPlayer.UserId ?? previous?.UserId ?? "",
-                otherPlayer.NickName ?? previous?.Name ?? "Player",
-                otherPlayer.ActorNumber, otherPlayer.IsInactive,
-                previous?.RpcEvents ?? 0, previous?.StateEvents ?? 0,
-                previous?.StateStreak ?? 0, rpcGap, stateGap,
-                classification, streamStopped));
+                otherPlayer.UserId ?? previous.UserId,
+                otherPlayer.NickName ?? previous.Name,
+                otherPlayer.ActorNumber, false,
+                previous.RpcEvents, previous.StateEvents,
+                previous.StateStreak, rpcGap, stateGap,
+                "responsive_departure_unverified", true));
         }
 
         public void OnRoomPropertiesUpdate(Hashtable propertiesThatChanged)
@@ -277,13 +274,13 @@ namespace FuckAllCheatersMenu.Modules
         internal readonly float? SecondsSinceLastRpc;
         internal readonly float? SecondsSinceLastState;
         internal readonly string Classification;
-        internal readonly bool StateStreamStoppedBeforeLeave;
+        internal readonly bool WasResponsiveAtDeparture;
 
         internal RemoteDepartureEvidence(DateTime observedUtc, string roomCode,
             string userId, string playerName, int actorNumber, bool becameInactive,
             int rpcEventsObserved, int stateEventsObserved, int recentStateStreak,
             float? secondsSinceLastRpc, float? secondsSinceLastState,
-            string classification, bool stateStreamStoppedBeforeLeave)
+            string classification, bool wasResponsiveAtDeparture)
         {
             ObservedUtc = observedUtc;
             RoomCode = roomCode;
@@ -297,7 +294,7 @@ namespace FuckAllCheatersMenu.Modules
             SecondsSinceLastRpc = secondsSinceLastRpc;
             SecondsSinceLastState = secondsSinceLastState;
             Classification = classification;
-            StateStreamStoppedBeforeLeave = stateStreamStoppedBeforeLeave;
+            WasResponsiveAtDeparture = wasResponsiveAtDeparture;
         }
     }
 }
