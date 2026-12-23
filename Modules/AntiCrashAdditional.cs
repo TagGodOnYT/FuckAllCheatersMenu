@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Reflection;
+using System.Threading;
 using ExitGames.Client.Photon;
 using HarmonyLib;
 using Photon.Pun;
@@ -11,6 +14,26 @@ namespace FuckAllCheatersMenu
     {
         private int _impactFrame = -1;
         private int _impactCount;
+
+        // GTSignalRelay previously spent CPU throwing thousands of exceptions
+        // before the finalizer could recover. Repeated MALFORMED events from
+        // the same sender+event code get a short, reversible local quarantine.
+        // No in-game reports, sanctions, or network disconnects are triggered.
+        private const int SignalFailureThreshold = 8;
+        private const int SignalFailureWindowSeconds = 2;
+        private const int SignalQuarantineSeconds = 3;
+        private readonly object _signalGate = new();
+        private readonly Dictionary<long, SignalFailureState> _signalFailureRates = new();
+        private object? _signalRoom;
+        private long _nextSignalDropLog;
+        private int _signalQuarantinedEvents;
+
+        private sealed class SignalFailureState
+        {
+            internal int Failures;
+            internal long WindowStart;
+            internal long QuarantineUntil;
+        }
 
         // The uploaded AntiCrash reference files identify additional defensive
         // boundaries. Implementations below are independent, with conservative
@@ -33,7 +56,7 @@ namespace FuckAllCheatersMenu
                 var p = method.GetParameters();
                 return method.ReturnType == typeof(void) && p.Length == 1 &&
                     p[0].ParameterType == typeof(EventData);
-            }, finalizer: nameof(RecoverSignalRead));
+            }, nameof(BlockRepeatedMalformedSignal), nameof(RecoverSignalRead));
 
             InstallGuard("Photon.Voice.PhotonTransportProtocol", "onVoiceEvent",
                 HasObjectPayload, nameof(ValidateVoiceEnvelope));
@@ -151,17 +174,128 @@ namespace FuckAllCheatersMenu
             return Reject(__originalMethod, "effect budget exceeded");
         }
 
-        private static Exception? RecoverSignalRead(Exception? __exception, EventData __0, MethodBase __originalMethod)
+        // Early prefix: once a source/event-code has repeatedly produced a
+        // malformed-data exception, skip only this handler for that exact
+        // actor+code for three seconds. Other Photon handlers still run.
+        private static bool BlockRepeatedMalformedSignal(EventData __0)
+        {
+            AntiCrash? instance = _instance;
+            if (instance == null || __0 == null || __0.Sender <= 0)
+            {
+                return true;
+            }
+
+            var local = PhotonNetwork.LocalPlayer;
+            if (local == null || __0.Sender == local.ActorNumber)
+            {
+                return true;
+            }
+
+            long key = ((long)__0.Sender << 8) | __0.Code;
+            long now = Stopwatch.GetTimestamp();
+            lock (instance._signalGate)
+            {
+                if (instance._signalFailureRates.TryGetValue(key,
+                    out SignalFailureState? state) &&
+                    now < state.QuarantineUntil)
+                {
+                    Interlocked.Increment(ref instance._signalQuarantinedEvents);
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static Exception? RecoverSignalRead(Exception? __exception,
+            EventData __0, MethodBase __originalMethod)
         {
             var local = PhotonNetwork.LocalPlayer;
             if (__exception != null && __0 != null && local != null &&
-                __0.Sender > 0 && __0.Sender != local.ActorNumber && IsMalformed(__exception))
+                __0.Sender > 0 && __0.Sender != local.ActorNumber &&
+                IsMalformed(__exception))
             {
+                _instance?.RegisterMalformedSignal(__0.Sender, __0.Code);
                 Reject(__originalMethod, "invalid remote signal");
                 return null;
             }
 
             return __exception;
+        }
+
+        private void RegisterMalformedSignal(int actor, byte code)
+        {
+            long now = Stopwatch.GetTimestamp();
+            long key = ((long)actor << 8) | code;
+            bool quarantineStarted = false;
+            lock (_signalGate)
+            {
+                if (!_signalFailureRates.TryGetValue(key, out SignalFailureState? state))
+                {
+                    if (_signalFailureRates.Count >= 4096)
+                    {
+                        // Bounded even when sender IDs/codes churn.
+                        _signalFailureRates.Clear();
+                    }
+
+                    state = new SignalFailureState { WindowStart = now };
+                    _signalFailureRates.Add(key, state);
+                }
+
+                if (now - state.WindowStart >
+                    Stopwatch.Frequency * SignalFailureWindowSeconds)
+                {
+                    state.WindowStart = now;
+                    state.Failures = 0;
+                }
+
+                state.Failures++;
+                if (state.Failures >= SignalFailureThreshold)
+                {
+                    state.Failures = 0;
+                    state.WindowStart = now;
+                    state.QuarantineUntil = now +
+                        Stopwatch.Frequency * SignalQuarantineSeconds;
+                    quarantineStarted = true;
+                }
+            }
+
+            if (quarantineStarted)
+            {
+                _log("AntiCrash: quarantined malformed signal (actor " + actor +
+                    ", event code " + code + ") for " + SignalQuarantineSeconds +
+                    "s after repeated exceptions. Sender not yet independently attributed.");
+            }
+        }
+
+        // Called on the Unity update thread, not inside the Photon event hook.
+        // Reset actor-specific states between rooms and rate-limit summary IO.
+        internal void TickSignalQuarantine()
+        {
+            object? room = PhotonNetwork.CurrentRoom;
+            if (!ReferenceEquals(_signalRoom, room))
+            {
+                lock (_signalGate)
+                {
+                    _signalFailureRates.Clear();
+                }
+
+                _signalRoom = room;
+            }
+
+            long now = Stopwatch.GetTimestamp();
+            if (now < _nextSignalDropLog)
+            {
+                return;
+            }
+
+            _nextSignalDropLog = now + Stopwatch.Frequency * 6;
+            int dropped = Interlocked.Exchange(ref _signalQuarantinedEvents, 0);
+            if (dropped > 0)
+            {
+                _log("AntiCrash: skipped " + dropped +
+                    " previously identified malformed signal(s) before GTSignalRelay.OnEvent.");
+            }
         }
 
         private static bool ValidateVoiceEnvelope(object __0, MethodBase __originalMethod)
