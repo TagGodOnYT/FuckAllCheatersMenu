@@ -61,7 +61,14 @@ namespace FuckAllCheatersMenu
             var massTagObserver = new MassTagObserver();
             massTagObserver.OnRoomAnomaly = incident => _safety?.RoomMassTagAnomaly(incident);
             _modules.AddModule(massTagObserver);
-            _disconnectObserver = new DisconnectObserver(message => Logger.LogInfo(message));
+            // Only IDs independently verified and entered locally can trigger
+            // the staff-arrival correlation. Never trust nicknames or cosmetics.
+            ConfigEntry<string> verifiedStaff = Config.Bind("Safety",
+                "VerifiedStaffUserIds", "",
+                "Comma-separated verified Gorilla Tag user IDs for staff-arrival correlation. " +
+                "Empty by default; do not use nicknames or unverified cosmetics. Restart to reload.");
+            _disconnectObserver = new DisconnectObserver(
+                message => Logger.LogInfo(message), verifiedStaff);
             _disconnectObserver.OnDeparture = eventSnapshot =>
                 _safety?.RemotePlayerDeparted(eventSnapshot);
             _modules.AddModule(_disconnectObserver);
