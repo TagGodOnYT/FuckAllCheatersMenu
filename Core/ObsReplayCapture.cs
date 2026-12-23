@@ -150,11 +150,20 @@ namespace FuckAllCheatersMenu
 
         internal void QueueReport(ReportArchive.Report report)
         {
-            if (!_enabled.Value || Volatile.Read(ref _stopping) != 0)
+            if (Volatile.Read(ref _stopping) != 0)
             {
                 return;
             }
 
+            if (!_enabled.Value)
+            {
+                _messages.Enqueue(new UiMessage("OBS CLIPS OFF",
+                    "Enable Settings > OBS Auto Clips to save replay video", true));
+                return;
+            }
+
+            _messages.Enqueue(new UiMessage("OBS CLIP REQUESTED",
+                report.PlayerName + " | requesting replay", false));
             Queue(new Request(report));
         }
 
@@ -191,7 +200,7 @@ namespace FuckAllCheatersMenu
                 {
                     _manager.Status = _lastStatus;
                 }
-                _notifications.Show(next.Title, next.Detail, next.Error);
+                _notifications.ShowCritical(next.Title, next.Detail, next.Error);
             }
         }
 
