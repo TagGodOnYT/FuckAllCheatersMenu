@@ -209,7 +209,7 @@ namespace FuckAllCheatersMenu
             int count = Interlocked.Exchange(ref _blocked, 0);
             try
             {
-                _log($"AntiCrash: rejected/recovered {count} invalid remote state update(s), latest: {method.DeclaringType?.Name}.{method.Name} ({reason}).");
+                _log($"AntiCrash: {count} guarded event intervention(s) in the last interval, latest: {method.DeclaringType?.Name}.{method.Name} ({reason}).");
             }
             catch
             {
