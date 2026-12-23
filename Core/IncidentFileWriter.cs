@@ -19,9 +19,14 @@ namespace FuckAllCheatersMenu
         private readonly string _jsonPath;
         private readonly string _readablePath;
         private readonly ConcurrentQueue<Line> _queue = new();
+        // Explicit manual reports have their own non-dropping queue. The
+        // regular auto-evidence queue remains bounded to avoid floods.
+        private readonly ConcurrentQueue<ReportArchive.Report> _manualReports = new();
+        private readonly ReportArchive _archive;
         private readonly AutoResetEvent _signal = new(false);
         private readonly Thread _worker;
         private int _queued;
+        private int _manualPending;
         private int _stopping;
         private int _writtenJson;
         private int _dropped;
@@ -50,11 +55,12 @@ namespace FuckAllCheatersMenu
         public int WrittenJsonCount => Volatile.Read(ref _writtenJson);
         public int DroppedCount => Volatile.Read(ref _dropped);
 
-        public IncidentFileWriter(string tsvPath, string jsonPath)
+        public IncidentFileWriter(string tsvPath, string jsonPath, string reportsRoot)
         {
             _tsvPath = tsvPath;
             _jsonPath = jsonPath;
             _readablePath = Path.ChangeExtension(jsonPath, ".txt");
+            _archive = new ReportArchive(reportsRoot);
             _worker = new Thread(WriteLoop)
             {
                 IsBackground = true,
@@ -77,6 +83,20 @@ namespace FuckAllCheatersMenu
         public void EnqueueReadable(string text)
         {
             Add(text, LineKind.Readable);
+        }
+
+        public void EnqueueManualReport(ReportArchive.Report report)
+        {
+            if (Volatile.Read(ref _stopping) != 0)
+            {
+                return;
+            }
+
+            // Never silently discard a manually submitted report when an
+            // unrelated automated detector floods the bounded log queue.
+            Interlocked.Increment(ref _manualPending);
+            _manualReports.Enqueue(report);
+            _signal.Set();
         }
 
         public string? TakeError()
@@ -104,12 +124,15 @@ namespace FuckAllCheatersMenu
 
         private void WriteLoop()
         {
-            while (Volatile.Read(ref _stopping) == 0 || Volatile.Read(ref _queued) > 0)
+            while (Volatile.Read(ref _stopping) == 0 ||
+                Volatile.Read(ref _queued) > 0 || Volatile.Read(ref _manualPending) > 0)
             {
                 // Sleep until a real incident is queued or shutdown occurs.
                 // The previous 200 ms polling loop created fresh StringBuilders
                 // even when no evidence was being written.
-                if (Volatile.Read(ref _queued) == 0 && Volatile.Read(ref _stopping) == 0)
+                if (Volatile.Read(ref _queued) == 0 &&
+                    Volatile.Read(ref _manualPending) == 0 &&
+                    Volatile.Read(ref _stopping) == 0)
                 {
                     _signal.WaitOne();
                 }
@@ -180,6 +203,24 @@ namespace FuckAllCheatersMenu
                     catch (Exception error)
                     {
                         Interlocked.CompareExchange(ref _error, error.Message, null);
+                    }
+                }
+
+                // Directory creation, JSON serialization and atomic index
+                // updates happen strictly here, off the VR render thread.
+                int archives = 0;
+                while (archives++ < 16 &&
+                    _manualReports.TryDequeue(out ReportArchive.Report report))
+                {
+                    Interlocked.Decrement(ref _manualPending);
+                    try
+                    {
+                        _archive.Save(report);
+                    }
+                    catch (Exception error)
+                    {
+                        Interlocked.CompareExchange(ref _error,
+                            "Manual report archive: " + error.Message, null);
                     }
                 }
             }
