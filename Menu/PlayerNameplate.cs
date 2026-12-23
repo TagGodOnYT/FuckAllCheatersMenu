@@ -131,6 +131,8 @@ namespace FuckAllCheatersMenu
                 SetMetric(_target, stats.TargetFPS > 0 ? stats.TargetFPS.ToString() : "—", White);
                 SetMetric(_ping, available && stats.Ping >= 0 ? stats.Ping + " ms" : "—",
                     !available || stats.Ping < 0 ? Muted : stats.Ping < 90 ? Good : stats.Ping < 160 ? Warn : Poor);
+
+                //Change this to what platform they are on, Standalone, Quest app or Steam. If we can't detect it, just say N/A
                 SetMetric(_hz, "N/A", Muted);
             }
 
