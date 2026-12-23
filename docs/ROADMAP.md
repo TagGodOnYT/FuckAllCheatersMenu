@@ -474,3 +474,26 @@ normal jumps. Measure false positives and FPS cost before shipping.
 - Existing report archive serializes Info.json/Index.json clip state updates on its single writer thread only after an actual video file is copied. Failure status persists separately from the manual report.
 - User-facing settings and diagnostics added. Clip-on-decision enabled by default but will fail gracefully until OBS WebSocket authentication and Replay Buffer are configured.
 - Compile/runtime/VR checks still necessary; no claim of video saved until an end-to-end headset test succeeds.
+
+## December 23: 0.8.30 malformed GTSignalRelay flood mitigation (source, VR untested)
+
+- User provided BepInEx logs showing severe stutter and multiple thousand
+  recoveries per 6s. Finalizer-only exception recovery is not sufficient
+  to protect frame time under sustained attack.
+- Added short, actor+Photon-event-code-scoped quarantine to
+  `GTSignalRelay.OnEvent`: eight recovered malformed exceptions in two seconds
+  temporarily bypass only that handler for three seconds, then re-evaluate.
+  Other actors, codes and Photon listeners keep receiving events.
+- Resets quarantine state on room change; bounded to 4096 keys; reports
+  actor number, code, and sampled skipped-event count. Does not claim a
+  cheater ID or issue an in-game sanction.
+- Throttled forwarding into SafetyEvidence to a max of 4 sampled callbacks/s
+  globally to prevent evidence formatting/queue churn under flood.
+- `[Protection] QuarantineMalformedSignalFloods=true` is the restart-required
+  rollback switch; original finalizer recovery remains active when false.
+- Corrected anti-crash log terminology: counts represent *guard interventions*,
+  not necessarily unique malicious packets.
+- QA: compile against exact 12/22 build, test well-behaved signals and normal
+  Gorilla Tag gameplay, verify preemptive skipped-event counts under controlled
+  malformed traffic, measure Unity/VR frame time, and compare with quarantine
+  off. Check separate `Illegal view ID:0` and projectile-pool log spam.
