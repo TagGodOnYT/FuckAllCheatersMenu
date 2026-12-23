@@ -35,6 +35,7 @@ namespace FuckAllCheatersMenu
             _safety = new SafetyEvidence(_alerts, message => Logger.LogInfo(message),
                 Path.Combine(Paths.BepInExRootPath, "FACM-Evidence.tsv"),
                 Path.Combine(Paths.BepInExRootPath, "FACM-Reports.jsonl"),
+                Path.Combine(Paths.GameRootPath, "Reports"),
                 saveEvidence);
             _antiCrash = new AntiCrash(message => Logger.LogInfo(message));
             _antiCrash.OnUnsafeNetworkEvent = (reason, sender) => _safety?.NetworkGuard(reason, sender);
