@@ -73,6 +73,7 @@ namespace FuckAllCheatersMenu
         private float _nextProfileRefresh;
         private float _nextReviewRefresh;
         private bool _reviewSnapshotFrozen;
+        private string _reviewLastLiveText = "";
         private MenuEntry[]? _specialEntries;
         private string _specialName = "";
         private IncidentReviewQueue.Case? _reviewCase;
@@ -936,18 +937,33 @@ namespace FuckAllCheatersMenu
             {
                 // Never reuse the previous player's note on a new case.
                 _reviewNote = "";
+                _reviewLastLiveText = "";
             }
 
             _reviewCase = item;
             _reviewSnapshotFrozen = false;
             _nextReviewRefresh = 0f;
-            ShowSidePanel("REVIEW #" + item.Number + " [LAST SEEN]\n" +
-                "ID: " + item.UserId + "\n" +
-                "Player: " + item.Player + "\n" +
-                "Room: " + item.RoomCode + "\n\n" +
-                "CASE\n" + Clip(item.Kind, 30) + "\n" +
-                Clip(item.Reason, 115) + "\n\n" +
-                "NOTE: " + (_reviewNote.Length == 0 ? "(empty)" : _reviewNote));
+
+            string note = _reviewNote.Length == 0 ? "(empty)" : Clip(_reviewNote, 105);
+            string last = _reviewLastLiveText;
+            int noteStart = last.IndexOf("NOTE: ", StringComparison.Ordinal);
+            if (noteStart >= 0)
+            {
+                // Preserve the last measured values across note-editor reopens.
+                last = last.Substring(0, noteStart) +
+                    "NOTE: " + note + "\nLocal report: " +
+                    (_localReports.IsReported(item.UserId) ? "YES" : "NO");
+            }
+
+            ShowSidePanel(last.Length > 0
+                ? last.Replace("[LIVE]", "[LAST SEEN]")
+                : "REVIEW #" + item.Number + " [LAST SEEN]\n" +
+                    "ID: " + item.UserId + "\n" +
+                    "Player: " + item.Player + "\n" +
+                    "Room: " + item.RoomCode + "\n\n" +
+                    "CASE\n" + Clip(item.Kind, 30) + "\n" +
+                    Clip(item.Reason, 115) + "\n\n" +
+                    "NOTE: " + note);
             _sideText.fontSize = 12;
             _sideText.resizeTextForBestFit = false;
             _sideText.lineSpacing = 1.08f;
@@ -1052,6 +1068,7 @@ namespace FuckAllCheatersMenu
                 "NOTE: " + (_reviewNote.Length == 0 ? "(empty)" : Clip(_reviewNote, 105)) +
                 "\nLocal report: " + (_localReports.IsReported(item.UserId) ? "YES" : "NO");
 
+            _reviewLastLiveText = info;
             if (_sideText.text != info)
             {
                 _sideText.text = info;
