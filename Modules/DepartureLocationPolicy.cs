@@ -17,6 +17,8 @@ namespace FuckAllCheatersMenu.Modules
         private float _nextScanAt;
         private string _roomCode = "";
         private bool _hasScanned;
+        internal int ExitTriggerCount => _exitTriggers.Count;
+        internal int ComputerCount => _computers.Count;
 
         private static readonly string[] ExitRoots =
         {
@@ -64,14 +66,16 @@ namespace FuckAllCheatersMenu.Modules
                     continue;
                 }
 
+                bool dedicatedRoot = path.EndsWith("JoinRoomTriggers_Prefab",
+                    StringComparison.Ordinal) ||
+                    path.EndsWith("ZoneTransitions_Prefab", StringComparison.Ordinal);
                 foreach (Collider collider in root.GetComponentsInChildren<Collider>(true))
                 {
                     if (collider != null && collider.isTrigger &&
-                        (collider.name.IndexOf("JoinRoom", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                         collider.name.IndexOf("JoinPublic", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        (dedicatedRoot ||
+                         collider.name.IndexOf("JoinRoom", StringComparison.OrdinalIgnoreCase) >= 0 ||
                          collider.name.IndexOf("Transition", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                         collider.name.IndexOf("Zone", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                         collider.transform.IsChildOf(root.transform)))
+                         collider.name.IndexOf("SetZone", StringComparison.OrdinalIgnoreCase) >= 0))
                     {
                         // Some parent trigger volumes cover entire map areas.
                         // Only use localized, bounded colliders near exits.
