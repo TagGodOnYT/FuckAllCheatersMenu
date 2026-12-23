@@ -206,8 +206,11 @@ namespace FuckAllCheatersMenu.Modules
                         continue;
                     }
 
-                    eventSnapshot.Classification = !location.HasCoverage
-                        ? "unclassified_departure_map_coverage_incomplete"
+                    eventSnapshot.Classification =
+                        !eventSnapshot.WasResponsiveAtDeparture
+                            ? "unclassified_departure_responsiveness_unknown"
+                        : !location.HasCoverage
+                            ? "unclassified_departure_map_coverage_incomplete"
                         : eventSnapshot.StaffJoinedSecondsAgo.HasValue
                             ? "possible_anti_staff_exit_unverified"
                             : "possible_mod_menu_exit_unverified";
@@ -393,9 +396,13 @@ namespace FuckAllCheatersMenu.Modules
                 previous.LastVisualMotionAt >= 0f &&
                 now - previous.LastVisualMotionAt <= RecentVisualMotionSeconds;
 
-            // A player that went silent well before departure is outside
-            // the detection scope. Don't call it a mod-menu departure.
-            if (!networkResponsive && !visuallyResponsive)
+            // When Photon state events are unavailable, preserve a very
+            // recent visible-rig departure as UNKNOWN rather than dropping
+            // the event. Do not claim it remained responsive or avoided staff.
+            bool visualOnly = !networkResponsive && !visuallyResponsive &&
+                previous.LastPoseAt >= 0f &&
+                now - previous.LastPoseAt <= 0.25f;
+            if (!networkResponsive && !visuallyResponsive && !visualOnly)
             {
                 return;
             }
@@ -414,10 +421,12 @@ namespace FuckAllCheatersMenu.Modules
                 otherPlayer.ActorNumber, false,
                 previous.RpcEvents, previous.StateEvents,
                 previous.StateStreak, rpcGap, stateGap,
-                "responsive_departure_unverified", true);
+                "responsive_departure_unverified",
+                networkResponsive || visuallyResponsive);
             snapshot.ResponsivenessSource = networkResponsive
                 ? "recent_serialized_state_events"
-                : "recent_visible_rig_motion";
+                : visuallyResponsive ? "recent_visible_rig_motion"
+                    : "recent_visible_rig_only_activity_unknown";
 
             if (previous.LastPoseAt >= 0f)
             {
