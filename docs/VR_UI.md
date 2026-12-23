@@ -43,7 +43,7 @@ Test smallest/normal/restored scale, wrist switch, side-panel X, and fingertip t
 
 ## Local Profile Gun and Report Gun
 
-Both use the **hand opposite the wrist menu**, an explicit trigger action and a visible remote player target. Profile Gun shows locally known nickname, user ID, actor number, room/population, distance and cached stats (possibly stale) on a wrist-adjacent panel. Report Gun creates a prefilled local `MANUAL_SELECTION` incident draft, **not a Gorilla Tag backend report**.
+Both use the **hand opposite the wrist menu**, an explicit trigger action and a visible remote player target. Profile Gun opens a compact **live Player Inspector** panel that refreshes about every 0.2 s while open. It displays current nickname, user ID, actor, room/player count, distance, ping, FPS, the current total of tracked local anti-cheat SendReport observations, the QuestScore-specific subset, latest reason, and local report marker. If the player leaves, the inspector marks the rig unavailable instead of showing old values as live. The AC nameplate display refreshes every 0.25 s and includes both total tracked and QuestScore counts. **These are observed SendReport counts, not underlying RPC counts or proof of cheating.** Report Gun creates a prefilled local `MANUAL_SELECTION` incident draft, **not a Gorilla Tag backend report**.
 
 An explicit trigger press performs the bounded rig target scan, using head alignment, approximate **45 m** maximum range and static-scene occlusion testing. No remote network calls are required. Only one selection tool is active at once.
 
