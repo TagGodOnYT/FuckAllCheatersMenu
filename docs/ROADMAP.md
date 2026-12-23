@@ -337,3 +337,57 @@ decisions remain in place.
 gives us successful tagger/victim identity for remote player pairs.
 A spatial anomaly cannot single out the room master client or a distant
 player as the culprit. No automatic reports or accusations are made.
+
+## December 23, 2026: case UX and movement/disconnect investigation
+
+**Source-implemented, not compiled or headset-tested:**
+
+- Report/incident case panel now refreshes live every 0.2 seconds with the
+  same compact 12pt identity, AC totals, QuestScore, range, ping and FPS
+  layout as Player Inspector. On room exit or disconnect, the red status
+  and last known metrics remain visible. Returning from note editing keeps
+  the last full snapshot.
+- Removed the redundant top-level **Confirm (manual)** option, three
+  "View Details/ID/Room" actions that merely repeated case-panel text,
+  and Home's redundant "Hide Side Panel" entry. **Report Locally** and
+  **Dismiss** retain explicit confirmation.
+- Movement sampling attempts to run every VR frame (minimum 5ms gap);
+  sustained excess speed now needs about **0.15 seconds**, not three spaced
+  0.25s snapshots. A separate transient displacement check attempts to
+  capture very brief head-position teleports, but cannot observe motion
+  that never reaches other clients. This is movement evidence only.
+- Disconnect observer no longer silently discards *all* departures when
+  Photon event traffic or map-geometry coverage is missing. Recent visible
+  rig movement is a fallback, and very recent visual presence alone is
+  retained only as an **unclassified** case. No crash, shutdown or mod-menu
+  verdict is inferred. Incomplete map coverage is recorded explicitly
+  instead of claiming a verified absence of legal exits.
+
+**Requested future detectors (not implemented):**
+
+- **UnityExplorer / UnEx:** No dependable remote binary/process/plugin
+  fingerprint is exposed to other players. Explore *observable behavior*
+  only: impossible rig manipulation, unusual network/tag payloads, and
+  independently corroborated evidence; never label UnityExplorer itself
+  detected from movement or a nickname. Consider a local **UnEx suspected**
+  manual note preset as separate UI polish.
+- **WASD movement mods:** Investigate sustained planar translation with
+  unusual head/hand relative motion and directional acceleration over
+  multiple seconds, across map geometry and legitimate locomotion modes.
+  Normal arm swing, moving surfaces, low-FPS tracking, emulated controls,
+  accessibility tools, network smoothing and player scale are major
+  confounders. Start with observer-only annotated samples, not automatic
+  cheater flags.
+- **Tag Gun improvement:** Correlate momentary displacements and
+  server-observed tag state changes or invalid distance, with independent
+  timing evidence. A local 1–2-frame teleport may be fully invisible to
+  other clients, even at per-frame sampling.
+- **Menu organization:** Group Player Tools, Safety and Review into clearer
+  task sections, audit duplicate toggles/actions, and keep the fastest
+  report workflow accessible without extra pages. Already removed the
+  redundant review actions above.
+
+**Validation targets:** In a private controlled room compare ordinary
+Leave Room, abrupt app exit, lag/disconnect, menu-triggered leave, legal
+map transitions, paused/stationary players, 1–2-frame teleports and extreme
+normal jumps. Measure false positives and FPS cost before shipping.
