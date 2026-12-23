@@ -46,8 +46,8 @@ namespace FuckAllCheatersMenu
             _safety!.Reviews.OnUserReported = id => _localUserReports.Mark(id);
             _modules.AddModule(_localUserReports);
             _reportMonitor = new AntiCheatMonitor(message => Logger.LogInfo(message));
-            _reportMonitor.OnAntiCheatSignal = (id, name, reason, count) =>
-                _safety?.AntiCheatSignal(id, name, reason, count);
+            _reportMonitor.OnAntiCheatSignal = (id, name, reason, count, reasonSpecific) =>
+                _safety?.AntiCheatSignal(id, name, reason, count, reasonSpecific);
             _nameplates = new PlayerNameplates(_reportMonitor, _localUserReports);
             _modules.AddModule(_reportMonitor);
             _modules.AddModule(_nameplates);
