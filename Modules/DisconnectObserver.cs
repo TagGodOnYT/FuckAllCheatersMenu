@@ -90,7 +90,7 @@ namespace FuckAllCheatersMenu.Modules
 
         public void Register(ModuleManager manager)
         {
-            manager.Register("Safety", new MenuEntry("Departure Coverage", () =>
+            manager.Register("Diagnostics", new MenuEntry("Departure Coverage", () =>
             {
                 manager.Status = "Exit triggers: " + _location.ExitTriggerCount +
                     " | PCs: " + _location.ComputerCount +
