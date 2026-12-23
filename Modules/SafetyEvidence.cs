@@ -335,6 +335,12 @@ namespace FuckAllCheatersMenu
                 AppendMassTagString(json, "playerName", Safe(departure.PlayerName, 40));
                 AppendMassTagString(json, "roomCode", Safe(departure.RoomCode, 48));
                 AppendMassTagString(json, "classification", departure.Classification);
+                json.Append(",\"locationCoverageVerified\":");
+                json.Append(departure.HasLocationCoverage ? "true" : "false");
+                json.Append(",\"nearKnownExit\":");
+                json.Append(departure.NearExit ? "true" : "false");
+                json.Append(",\"nearKnownComputer\":");
+                json.Append(departure.NearComputer ? "true" : "false");
                 AppendMassTagString(json, "cause", "unknown");
                 AppendMassTagString(json, "verifiedStaffUserId",
                     Safe(departure.VerifiedStaffUserId, 96));
@@ -411,6 +417,8 @@ namespace FuckAllCheatersMenu
                     FormatDepartureSeconds(departure.NearestComputerMeters).Replace(" s", " m"));
                 readable.AppendLine("Known exits : " + departure.ExitTriggerCount +
                     " | known computers: " + departure.ComputerCount);
+                readable.AppendLine("Near exit/PC: " + departure.NearExit +
+                    " / " + departure.NearComputer);
                 readable.AppendLine("Verified staff joined: " +
                     (departure.StaffJoinedSecondsAgo.HasValue
                         ? FormatDepartureSeconds(departure.StaffJoinedSecondsAgo) +
