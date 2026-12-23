@@ -340,6 +340,9 @@ namespace FuckAllCheatersMenu
                 return null;
             }
 
+            // Ignore any ReplayBufferSaved event seen during the preliminary
+            // status check. Only associate an event after OUR save request.
+            replayPath = null;
             RequestResponse(socket, "SaveReplayBuffer", token, ref replayPath);
             while (string.IsNullOrEmpty(replayPath))
             {
