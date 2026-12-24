@@ -7,5 +7,6 @@
   <ItemGroup>
     <Compile Include="../Modules/ArcadeSnapshotBudget.cs" Link="ArcadeSnapshotBudget.cs" />
     <Compile Include="../Core/StreamerPrivacy.cs" Link="StreamerPrivacy.cs" />
+    <Compile Include="../Core/StaffCosmeticClassifier.cs" Link="StaffCosmeticClassifier.cs" />
   </ItemGroup>
 </Project>
