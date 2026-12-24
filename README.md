@@ -20,13 +20,28 @@ Buffer or a live stream. The persistent setting is also
 `[Privacy] StreamerMode = true` in
 `BepInEx/config/com.nexa.fuckallcheatersmenu.cfg`.
 
-Streamer Mode masks persistent player IDs as `[HIDDEN]` and room codes as
-`[PRIVATE]` in FACM's visible Player Inspector, live review/details, Profile
-Gun status, recent-room list, quick-join status, nameplates and VR safety
-notifications. It also filters ID-shaped strings in text such as review
-notes, and scrubs already-visible FACM panels when enabled. The mode never
-changes actual network IDs or the private `Reports/` case data, OBS case
-files, saved report index, or anti-cheat attribution.
+**Player ID privacy is ALWAYS ON (v0.8.33).** FACM's screen UI
+shortens persistent player IDs to `AB******56` (first and last two
+characters only), even with Streamer Mode turned OFF. This covers player
+inspector, reports/review text, gun selection status, notifications,
+nameplates, note previews, and OBS clip filenames shown in FACM. Short
+unrecognizable IDs are hidden entirely. Streamer Mode **additionally**
+masks room codes as `[PRIVATE]`. It never changes actual network IDs,
+the user ID stored in the private `Info.txt`, `Info.json`, `Index.json`,
+or anti-cheat attribution.
+
+**New** FACM report folders and archived clips no longer have raw player
+IDs in their filesystem names. They use `AB______56` (underscores instead
+of Windows-invalid `*`). Old cases from before v0.8.33 are **not renamed**
+because renaming them without rewriting index paths would break archival
+links. Keep those old filenames off stream.
+
+**Recording limitation:** OBS Replay Buffer records the captured
+video unchanged. It does not OCR, blur, or redact full IDs shown by the
+vanilla game, other mods, OBS scene overlays, File Explorer, or any captured
+desktop window. Do not promise anonymity in raw video without checking the
+actual scene/preview. OBS's original saved-replay file uses the user's OBS
+output settings; FACM can only control the separately copied archive filename.
 
 **Scope:** This only hides FACM-generated screen text. It does **not**
 redact the vanilla Gorilla Tag room computer/UI, other mods, Discord,
