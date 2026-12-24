@@ -169,23 +169,33 @@ namespace FuckAllCheatersMenu.Modules
             }
 
             _sourceChecked = true;
-            const BindingFlags flags = BindingFlags.Instance |
-                BindingFlags.Public | BindingFlags.NonPublic;
-            // Reflect to avoid a hard version-specific game-field dependency.
-            // Allowed cosmetics are a remote rig claim, NOT verified privileges.
-            Type rigType = typeof(VRRig);
-            _cosmeticsField = rigType.GetField("concatStringOfCosmeticsAllowed", flags);
-            if (_cosmeticsField == null)
+            try
             {
-                _cosmeticsProperty = rigType.GetProperty("concatStringOfCosmeticsAllowed", flags);
-            }
+                const BindingFlags flags = BindingFlags.Instance |
+                    BindingFlags.Public | BindingFlags.NonPublic;
+                // Reflect only read-only cosmetic data. Never inspect IDs.
+                Type rigType = typeof(VRRig);
+                _cosmeticsField = rigType.GetField("concatStringOfCosmeticsAllowed", flags);
+                if (_cosmeticsField == null)
+                {
+                    _cosmeticsProperty = rigType.GetProperty("concatStringOfCosmeticsAllowed", flags);
+                }
 
-            _ownedCosmeticsField = rigType.GetField("_playerOwnedCosmetics", flags);
-            if (_cosmeticsField == null && _cosmeticsProperty == null &&
-                _ownedCosmeticsField == null)
+                _ownedCosmeticsField = rigType.GetField("_playerOwnedCosmetics", flags);
+                if (_cosmeticsField == null && _cosmeticsProperty == null &&
+                    _ownedCosmeticsField == null)
+                {
+                    _log("Staff cosmetics: no compatible cosmetic source on this build; " +
+                        "anonymous advisory alerts unavailable.");
+                }
+            }
+            catch (Exception error)
             {
-                _log("Staff cosmetics: remote rig cosmetic source unavailable on this build; " +
-                    "advisory alerts disabled until compatible game update.");
+                _cosmeticsField = null;
+                _cosmeticsProperty = null;
+                _ownedCosmeticsField = null;
+                _log("Staff cosmetics: unable to inspect cosmetic source (" +
+                    error.GetType().Name + "); advisory alerts unavailable.");
             }
         }
 
