@@ -84,9 +84,10 @@ namespace FuckAllCheatersMenu
                 CultureInfo.InvariantCulture, DateTimeStyles.None);
             string day = local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             string hour = local.ToString("HH", CultureInfo.InvariantCulture);
-            // Full PlayFab IDs are stored ONLY inside the local text/JSON
-            // evidence records, never in filenames or folder names.
-            // Asterisks are illegal in Windows filenames, so use underscores.
+            // Keep report directories privacy-safe when seen in Explorer.
+            // OBS case clips intentionally retain the full ID in their private
+            // filename so offline Dyno reporting can identify the player.
+            // Never display that filename in an in-game notification.
             string visibleId = StreamerPrivacy.UserId(report.UserId).Replace('*', '_');
             string userFolder = SafeSegment(visibleId, 64, "UNKNOWN");
             string caseFolder = local.ToString("HHmmssfff", CultureInfo.InvariantCulture) +
@@ -95,7 +96,7 @@ namespace FuckAllCheatersMenu
             string directory = Path.Combine(_root, day, hour, userFolder, caseFolder);
             report.RelativeDirectory = relative;
             string clipDescription = string.IsNullOrWhiteSpace(report.Note) ? report.Reason : report.Note;
-            report.SuggestedClipBaseName = SafeSegment(visibleId, 40, "UNKNOWN") +
+            report.SuggestedClipBaseName = SafeSegment(report.UserId, 64, "UNKNOWN") +
                 "_" + local.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture) +
                 "_" + SafeSegment(StreamerPrivacy.SafeText(clipDescription)
                     .Replace('*', '_'), 44, "evidence");
