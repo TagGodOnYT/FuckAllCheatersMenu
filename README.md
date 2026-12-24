@@ -40,6 +40,29 @@ The masking logic does not guarantee that arbitrary IDs in unusual formats
 or strings embedded in third-party interfaces are hidden. Verify your OBS
 preview before going live; never treat a privacy toggle as ban immunity.
 
+## Anonymous staff-associated cosmetic notices (v0.8.32, source pending VR QA)
+
+FACM can scan remote Gorilla Tag rig cosmetics approximately every 0.8 seconds
+for the Mod Stick (`LBAAK`), Administrator Badge (`LBAAD`) and the
+Forest Guide/Twig-associated marker (`LMAPY`). The Another Axiom (AA)
+badge alone **does not** trigger any notification. Cosmetic data is a
+client-visible observation, not verified staff privileges; cosmetic spoofing
+or historic guide entitlements can cause false positives.
+
+The only alert is **"Possible staff joined"**, with the neutral text
+**"Staff-associated cosmetic observed (unverified)."** It NEVER contains
+a nickname, persistent user ID, actor number, room code, or even the
+specific matching cosmetic. This applies whether Streamer Mode is enabled
+or disabled. Internally, actor numbers are transient deduplication keys
+only. The observer makes **no report case, incident review, OBS capture,
+official report, kick, or room leave**. Existing detection systems continue
+to operate independently. Notifications are emitted once per observed
+player per room, not every frame. This notice can also appear when joining
+a room where such a cosmetic was already present.
+
+Toggle `FACM > Safety > Staff Cosmetic Alerts`, or configure
+`[Safety] StaffCosmeticAlerts = true`.
+
 ## Development transparency
 
 **FACM is an AI-assisted development project.** It is directed and maintained by **Nexa (TagGodOnYT)**, a developer who is capable of designing and implementing these systems independently. AI tools, including ChatGPT, are used primarily to **save time and accelerate development**, including code drafting and refinement, research, debugging, and documentation. Using AI is a workflow choice, **not an indication of a lack of programming skill or technical understanding**.
