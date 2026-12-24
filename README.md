@@ -13,7 +13,7 @@ the local OBS password in `[OBS]` or `FACM_OBS_PASSWORD`, and use
 and caveats: [Reporting and OBS setup](docs/REPORTING.md#obs-replay-setup).
 This path still needs a real OBS + Gorilla Tag runtime test.
 
-## Streamer Mode (v0.8.31, source pending build/VR verification)
+## Streamer Mode and always-on player ID masking (v0.8.33, source pending build/VR verification)
 
 Turn on **FACM > Settings > Streamer Mode** before starting OBS Replay
 Buffer or a live stream. The persistent setting is also
