@@ -72,30 +72,42 @@ internal static class Program
             StaffCosmeticClassifier.Classify("LBAAKX.") == 0);
 
         StreamerPrivacy.Enabled = false;
-        CheckText("privacy disabled preserves player IDs", "ID: 1C3464ADE74B69E4",
+        CheckText("IDs masked even with streamer mode OFF", "ID: 1C******E4",
             StreamerPrivacy.SafeText("ID: 1C3464ADE74B69E4"));
-        StreamerPrivacy.Enabled = true;
-        CheckText("mask 16-digit PlayFab ID", "ID: [HIDDEN]",
-            StreamerPrivacy.SafeText("ID: 1C3464ADE74B69E4"));
-        CheckText("mask ID in status without label", "Selected JIM | [HIDDEN]",
+        CheckText("unlabeled IDs masked while streamer mode OFF",
+            "Selected JIM | 1C******E4",
             StreamerPrivacy.SafeText("Selected JIM | 1C3464ADE74B69E4"));
-        CheckText("mask labeled nonhex ID", "UserId: [HIDDEN]",
+        CheckText("ID helper always shortens full ID", "1C******E4",
+            StreamerPrivacy.UserId("1C3464ADE74B69E4"));
+        CheckText("short ID is fully hidden", "[HIDDEN]",
+            StreamerPrivacy.UserId("A6"));
+        CheckText("room remains visible when streamer mode OFF", "Room: HWY5",
+            StreamerPrivacy.SafeText("Room: HWY5"));
+        StreamerPrivacy.Enabled = true;
+        CheckText("mask 16-digit PlayFab ID", "ID: 1C******E4",
+            StreamerPrivacy.SafeText("ID: 1C3464ADE74B69E4"));
+        CheckText("mask ID in status without label", "Selected JIM | 1C******E4",
+            StreamerPrivacy.SafeText("Selected JIM | 1C3464ADE74B69E4"));
+        CheckText("mask labeled nonhex ID", "UserId: ab******mo",
             StreamerPrivacy.SafeText("UserId: abC_123-demo"));
         CheckText("mask room in inspector", "Room: [PRIVATE]   Actor: 3",
             StreamerPrivacy.SafeText("Room: HWY5   Actor: 3"));
         CheckText("mask room in notification", "4 infections | Room [PRIVATE]",
             StreamerPrivacy.SafeText("4 infections | Room HWY5"));
-        CheckText("mask player ID in note", "NOTE: player [HIDDEN] teleported",
+        CheckText("mask player ID in note", "NOTE: player 1C******E4 teleported",
             StreamerPrivacy.SafeText("NOTE: player 1C3464ADE74B69E4 teleported"));
+        CheckText("mask ID in clip completion filename",
+            "OBS CLIP SAVED: 1C******E4_20261223.mp4",
+            StreamerPrivacy.SafeText("OBS CLIP SAVED: 1C3464ADE74B69E4_20261223.mp4"));
         string alreadyRedacted = StreamerPrivacy.SafeText(
             "ID: 1C3464ADE74B69E4 | Room: HWY5");
         CheckText("redaction is idempotent", alreadyRedacted,
             StreamerPrivacy.SafeText(alreadyRedacted));
-        CheckText("explicit user ID helper", "[HIDDEN]",
+        CheckText("ID helper returns a stable masked suffix", "1C******E4",
             StreamerPrivacy.UserId("1C3464ADE74B69E4"));
         StreamerPrivacy.Enabled = false;
-        CheckText("disabling restores raw source text", "Room: HWY5",
-            StreamerPrivacy.SafeText("Room: HWY5"));
+        CheckText("turning streamer OFF never reveals full IDs", "ID: 1C******E4",
+            StreamerPrivacy.SafeText("ID: 1C3464ADE74B69E4"));
 
         return _failed == 0 ? 0 : 1;
     }
