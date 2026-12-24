@@ -210,11 +210,16 @@ namespace FuckAllCheatersMenu
         {
             string label = success && result.Status == "saved"
                 ? "OBS CLIP SAVED" : "OBS CLIP FAILED";
+            // The archived filename deliberately contains the complete
+            // player ID for offline reports. Never send a filename, path,
+            // exception text, or player identity to the VR notification or
+            // wrist-menu status. Detailed failures remain in private logs.
             string detail = success && result.Status == "saved"
-                ? result.ClipFile : success
-                    ? result.Error : "Report index update failed: " + error;
-            _messages.Enqueue(new UiMessage(label,
-                detail.Length > 95 ? detail.Substring(0, 95) : detail,
+                ? "Replay archived to private case folder"
+                : success
+                    ? "Replay capture failed; check private logs"
+                    : "Report index update failed; check private logs";
+            _messages.Enqueue(new UiMessage(label, detail,
                 label == "OBS CLIP FAILED"));
         }
 
