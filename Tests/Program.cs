@@ -55,6 +55,22 @@ internal static class Program
         Check("invalid anchor interval", false, ArcadeSnapshotBudget.Allows(now, now, 100, step, 0));
         Check("bounded frame workload even with shorter steps", false, ArcadeSnapshotBudget.Allows(now, now - 2, 100, 0.001f, interval));
 
+        // Cosmetic-based staff awareness is advisory and identity-free.
+        Check("stick cosmetic recognized", true,
+            (StaffCosmeticClassifier.Classify("LBAAK.") & StaffCosmeticClassifier.Stick) != 0);
+        Check("admin badge recognized", true,
+            (StaffCosmeticClassifier.Classify("LBAAD.") & StaffCosmeticClassifier.AdminBadge) != 0);
+        Check("guide/Twig indicator recognized", true,
+            (StaffCosmeticClassifier.Classify("LMAPY.") & StaffCosmeticClassifier.ForestGuide) != 0);
+        Check("combined cosmetic string", true,
+            StaffCosmeticClassifier.Classify("LBAAK.LBAAD.LMAPY.") == 7);
+        Check("cosmetics set supported", true,
+            StaffCosmeticClassifier.Classify(new[] { "LBAAK", "LMAPY", "LBAAD" }) == 7);
+        Check("AA badge alone does not qualify", true,
+            StaffCosmeticClassifier.Classify(new[] { "AA BADGE", "LBADE" }) == 0);
+        Check("cosmetic code prefix collision ignored", true,
+            StaffCosmeticClassifier.Classify("LBAAKX.") == 0);
+
         StreamerPrivacy.Enabled = false;
         CheckText("privacy disabled preserves player IDs", "ID: 1C3464ADE74B69E4",
             StreamerPrivacy.SafeText("ID: 1C3464ADE74B69E4"));
