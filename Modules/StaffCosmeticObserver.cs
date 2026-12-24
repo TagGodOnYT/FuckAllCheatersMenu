@@ -21,6 +21,7 @@ namespace FuckAllCheatersMenu.Modules
         private readonly HashSet<int> _actorsInRoom = new();
         private readonly List<int> _staleActors = new();
         private FieldInfo? _cosmeticsField;
+        private FieldInfo? _ownedCosmeticsField;
         private PropertyInfo? _cosmeticsProperty;
         private bool _sourceChecked;
         private float _nextScanAt;
@@ -67,7 +68,8 @@ namespace FuckAllCheatersMenu.Modules
 
             _nextScanAt = Time.unscaledTime + ScanIntervalSeconds;
             EnsureCosmeticSource();
-            if (_cosmeticsField == null && _cosmeticsProperty == null)
+            if (_cosmeticsField == null && _cosmeticsProperty == null &&
+                _ownedCosmeticsField == null)
             {
                 return;
             }
@@ -117,21 +119,23 @@ namespace FuckAllCheatersMenu.Modules
                     continue;
                 }
 
-                string? cosmeticData;
+                int flags;
                 try
                 {
-                    cosmeticData = _cosmeticsField != null
+                    string? cosmeticData = _cosmeticsField != null
                         ? _cosmeticsField.GetValue(rig) as string
                         : _cosmeticsProperty?.GetValue(rig) as string;
+                    var owned = _ownedCosmeticsField?.GetValue(rig)
+                        as IEnumerable<string>;
+                    flags = StaffCosmeticClassifier.Classify(cosmeticData) |
+                        StaffCosmeticClassifier.Classify(owned);
                 }
                 catch (Exception)
                 {
-                    // The game can change rig data while a player joins/leaves.
-                    // Never let an optional cosmetic check break gameplay.
+                    // A rig may be rebuilding as the player joins or leaves.
+                    // Optional cosmetic checks must never interrupt gameplay.
                     continue;
                 }
-
-                int flags = StaffCosmeticClassifier.Classify(cosmeticData);
                 if (flags == StaffCosmeticClassifier.None)
                 {
                     continue;
@@ -176,7 +180,9 @@ namespace FuckAllCheatersMenu.Modules
                 _cosmeticsProperty = rigType.GetProperty("concatStringOfCosmeticsAllowed", flags);
             }
 
-            if (_cosmeticsField == null && _cosmeticsProperty == null)
+            _ownedCosmeticsField = rigType.GetField("_playerOwnedCosmetics", flags);
+            if (_cosmeticsField == null && _cosmeticsProperty == null &&
+                _ownedCosmeticsField == null)
             {
                 _log("Staff cosmetics: remote rig cosmetic source unavailable on this build; " +
                     "advisory alerts disabled until compatible game update.");
