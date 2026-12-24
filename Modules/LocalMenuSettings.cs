@@ -9,12 +9,14 @@ namespace FuckAllCheatersMenu
         private readonly ConfigEntry<bool> _holdSecondary;
         private readonly ConfigEntry<int> _colorTheme;
         private readonly ConfigEntry<bool> _nativeSteamInput;
+        private readonly ConfigEntry<bool> _streamerMode;
 
         public bool ShowPointer => _pointer.Value;
         public bool RightHandMenu => _rightHand.Value;
         public bool HoldSecondaryToOpen => _holdSecondary.Value;
         public int ColorTheme => _colorTheme.Value;
         public bool NativeSteamVRInput => _nativeSteamInput.Value;
+        public bool StreamerMode => _streamerMode.Value;
 
         public LocalMenuSettings(ConfigFile config)
         {
@@ -26,10 +28,22 @@ namespace FuckAllCheatersMenu
                 "Menu theme: 0=Crimson, 1=Steel, 2=Violet.");
             _nativeSteamInput = config.Bind("Input", "EnableNativeSteamVRInput", false,
                 "Enable optional SteamVR joystick-click input fallback; keep OFF for Oculus PC.");
+            _streamerMode = config.Bind("Privacy", "StreamerMode", false,
+                "Redact player IDs and room codes from FACM's visible VR UI. " +
+                "Original IDs remain in private evidence files for offline review.");
+            StreamerPrivacy.Enabled = _streamerMode.Value;
         }
 
         public void Register(ModuleManager manager)
         {
+            manager.Register("Settings", new MenuEntry("Streamer Mode", () =>
+            {
+                _streamerMode.Value = !_streamerMode.Value;
+                StreamerPrivacy.Enabled = _streamerMode.Value;
+                manager.Status = _streamerMode.Value
+                    ? "Streamer Mode ON: player IDs/rooms hidden"
+                    : "Streamer Mode OFF: identifiers visible";
+            }, () => StreamerMode));
             manager.Register("Settings", new MenuEntry("Show Pointer", () =>
             {
                 _pointer.Value = !_pointer.Value;
