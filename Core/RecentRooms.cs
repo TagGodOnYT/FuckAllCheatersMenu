@@ -165,7 +165,7 @@ namespace FuckAllCheatersMenu
 
             if (IsCurrentRoom(roomCode))
             {
-                _manager!.Status = "You are already in room " + roomCode;
+                _manager!.Status = "You are already in room " + StreamerPrivacy.RoomCode(roomCode);
                 return false;
             }
 
@@ -181,7 +181,7 @@ namespace FuckAllCheatersMenu
                 // fallback if the target code cannot be joined.
                 PhotonNetworkController.Instance.AttemptToJoinSpecificRoomWithCallback(
                     roomCode, JoinType.Solo, result => FinishQuickJoin(roomCode, result));
-                _manager!.Status = "Joining existing room " + roomCode + "...";
+                _manager!.Status = "Joining existing room " + StreamerPrivacy.RoomCode(roomCode) + "...";
                 return true;
             }
             catch (Exception error)
@@ -210,11 +210,11 @@ namespace FuckAllCheatersMenu
 
             if (result == NetJoinResult.Success || result == NetJoinResult.AlreadyInRoom)
             {
-                _manager!.Status = "Joined " + code;
+                _manager!.Status = "Joined " + StreamerPrivacy.RoomCode(code);
             }
             else if (result == NetJoinResult.Failed_Full)
             {
-                _manager!.Status = "Room " + code + " is full (kept in history)";
+                _manager!.Status = "Room " + StreamerPrivacy.RoomCode(code) + " is full (kept in history)";
             }
             else
             {
@@ -225,7 +225,7 @@ namespace FuckAllCheatersMenu
                     // unlike a missing public listing, this is authoritative
                     // negative evidence. Do not remove on timeout / failure.
                     Remove(code);
-                    _manager!.Status = "Room not found in any region; removed " + code;
+                    _manager!.Status = "Room not found in any region; removed " + StreamerPrivacy.RoomCode(code);
                 }
                 else
                 {
