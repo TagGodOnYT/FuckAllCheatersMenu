@@ -150,7 +150,8 @@ namespace FuckAllCheatersMenu
                 bool locallyReported = _localReports.IsReported(owner.UserId);
                 if (plate != null)
                 {
-                    string nickname = AntiCheatMonitor.Clean(owner.SanitizedNickName ?? owner.NickName ?? "Player", 32);
+                    string nickname = StreamerPrivacy.SafeText(
+                        AntiCheatMonitor.Clean(owner.SanitizedNickName ?? owner.NickName ?? "Player", 32));
                     // Cache physics visibility for a short window instead of
                     // performing two raycasts per rig on EVERY render frame.
                     if (!_visibility.TryGetValue(rig, out VisibilitySample? sample))
