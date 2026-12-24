@@ -8,6 +8,8 @@ namespace FuckAllCheatersMenu
         private readonly Transform _cap;
         private readonly BoxCollider _volume;
         private readonly Vector3 _restPosition;
+        private string _rawLabel = "";
+        private int _privacyRevision = -1;
 
         public Renderer Renderer { get; }
         public Text Label { get; }
@@ -35,9 +37,29 @@ namespace FuckAllCheatersMenu
 
         public void SetLabel(string value)
         {
-            if (Label.text != value)
+            // Dynamic menu labels are refreshed every frame. Only recompute
+            // regex redaction when their contents or privacy mode change.
+            if (_rawLabel == value && _privacyRevision == StreamerPrivacy.Revision)
             {
-                Label.text = value;
+                return;
+            }
+
+            _rawLabel = value;
+            RefreshPrivacy();
+        }
+
+        public void RefreshPrivacy()
+        {
+            if (_privacyRevision == StreamerPrivacy.Revision)
+            {
+                return;
+            }
+
+            _privacyRevision = StreamerPrivacy.Revision;
+            string display = StreamerPrivacy.SafeText(_rawLabel);
+            if (Label.text != display)
+            {
+                Label.text = display;
             }
         }
 
