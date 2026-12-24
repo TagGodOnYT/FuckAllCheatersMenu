@@ -143,7 +143,9 @@ namespace FuckAllCheatersMenu
                     if (_mode == TargetMode.Profile)
                     {
                         OnProfileSelected?.Invoke(player);
-                        _menu!.Status = "Selected " + player.Name + " | " + player.UserId;
+                        _menu!.Status = "Selected " +
+                            StreamerPrivacy.SafeText(player.Name) + " | " +
+                            StreamerPrivacy.UserId(player.UserId);
                     }
                     else
                     {
