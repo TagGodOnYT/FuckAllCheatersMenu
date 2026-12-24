@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace FuckAllCheatersMenu
 {
-    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.8.33")]
+    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.8.34")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private WristMenu? _menu;
@@ -106,7 +106,7 @@ namespace FuckAllCheatersMenu
                 _watchdog = new HangWatchdog(Path.Combine(Paths.BepInExRootPath, "FACM-Hang.log"),
                     message => Logger.LogInfo(message));
             }
-            Logger.LogInfo("FACM 0.8.33 targeted malformed-signal flood quarantine " +
+            Logger.LogInfo("FACM 0.8.34 targeted malformed-signal flood quarantine " +
                 (signalQuarantine ? "ON" : "OFF") +
                 "; automatic incident files " + (saveEvidence.Value ? "ON" : "OFF") +
                 "; OBS replay integration available.");
