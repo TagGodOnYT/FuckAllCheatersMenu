@@ -30,11 +30,14 @@ masks room codes as `[PRIVATE]`. It never changes actual network IDs,
 the user ID stored in the private `Info.txt`, `Info.json`, `Index.json`,
 or anti-cheat attribution.
 
-**New** FACM report folders and archived clips no longer have raw player
-IDs in their filesystem names. They use `AB______56` (underscores instead
-of Windows-invalid `*`). Old cases from before v0.8.33 are **not renamed**
-because renaming them without rewriting index paths would break archival
-links. Keep those old filenames off stream.
+**Report folder names are masked** as `AB______56` (underscores
+instead of Windows-invalid `*`). **Archived OBS clip filenames retain
+the FULL player ID** as requested for offline evidence submission, e.g.
+`1C3464ADE74B69E4_20261223_133318_reason.mkv`.
+FACM's **OBS CLIP SAVED** notification and wrist-menu status do not show
+the filename, full ID, or any file path: they just report that the clip was
+saved to the private case folder. Old case names are never automatically
+renamed. Avoid showing the actual case directory or filename on stream.
 
 **Recording limitation:** OBS Replay Buffer records the captured
 video unchanged. It does not OCR, blur, or redact full IDs shown by the
