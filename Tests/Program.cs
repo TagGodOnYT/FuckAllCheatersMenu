@@ -20,6 +20,20 @@ internal static class Program
         }
     }
 
+    private static void CheckText(string name, string expected, string actual)
+    {
+        if (actual == expected)
+        {
+            Console.WriteLine("PASS " + name);
+        }
+        else
+        {
+            Console.Error.WriteLine("FAIL " + name + ": expected '" + expected +
+                "', got '" + actual + "'");
+            _failed++;
+        }
+    }
+
     private static int Main()
     {
         const double now = 1000.0;
@@ -40,6 +54,32 @@ internal static class Program
         Check("invalid frame duration", false, ArcadeSnapshotBudget.Allows(now, now, 100, 0f, interval));
         Check("invalid anchor interval", false, ArcadeSnapshotBudget.Allows(now, now, 100, step, 0));
         Check("bounded frame workload even with shorter steps", false, ArcadeSnapshotBudget.Allows(now, now - 2, 100, 0.001f, interval));
+
+        StreamerPrivacy.Enabled = false;
+        CheckText("privacy disabled preserves player IDs", "ID: 1C3464ADE74B69E4",
+            StreamerPrivacy.SafeText("ID: 1C3464ADE74B69E4"));
+        StreamerPrivacy.Enabled = true;
+        CheckText("mask 16-digit PlayFab ID", "ID: [HIDDEN]",
+            StreamerPrivacy.SafeText("ID: 1C3464ADE74B69E4"));
+        CheckText("mask ID in status without label", "Selected JIM | [HIDDEN]",
+            StreamerPrivacy.SafeText("Selected JIM | 1C3464ADE74B69E4"));
+        CheckText("mask labeled nonhex ID", "UserId: [HIDDEN]",
+            StreamerPrivacy.SafeText("UserId: abC_123-demo"));
+        CheckText("mask room in inspector", "Room: [PRIVATE]   Actor: 3",
+            StreamerPrivacy.SafeText("Room: HWY5   Actor: 3"));
+        CheckText("mask room in notification", "4 infections | Room [PRIVATE]",
+            StreamerPrivacy.SafeText("4 infections | Room HWY5"));
+        CheckText("mask player ID in note", "NOTE: player [HIDDEN] teleported",
+            StreamerPrivacy.SafeText("NOTE: player 1C3464ADE74B69E4 teleported"));
+        string alreadyRedacted = StreamerPrivacy.SafeText(
+            "ID: 1C3464ADE74B69E4 | Room: HWY5");
+        CheckText("redaction is idempotent", alreadyRedacted,
+            StreamerPrivacy.SafeText(alreadyRedacted));
+        CheckText("explicit user ID helper", "[HIDDEN]",
+            StreamerPrivacy.UserId("1C3464ADE74B69E4"));
+        StreamerPrivacy.Enabled = false;
+        CheckText("disabling restores raw source text", "Room: HWY5",
+            StreamerPrivacy.SafeText("Room: HWY5"));
 
         return _failed == 0 ? 0 : 1;
     }
