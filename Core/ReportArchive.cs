@@ -84,16 +84,21 @@ namespace FuckAllCheatersMenu
                 CultureInfo.InvariantCulture, DateTimeStyles.None);
             string day = local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             string hour = local.ToString("HH", CultureInfo.InvariantCulture);
-            string userFolder = SafeSegment(report.UserId, 64, "UNKNOWN");
+            // Full PlayFab IDs are stored ONLY inside the local text/JSON
+            // evidence records, never in filenames or folder names.
+            // Asterisks are illegal in Windows filenames, so use underscores.
+            string visibleId = StreamerPrivacy.UserId(report.UserId).Replace('*', '_');
+            string userFolder = SafeSegment(visibleId, 64, "UNKNOWN");
             string caseFolder = local.ToString("HHmmssfff", CultureInfo.InvariantCulture) +
                 "_" + report.ReportId.Substring(0, 12);
             string relative = day + "/" + hour + "/" + userFolder + "/" + caseFolder;
             string directory = Path.Combine(_root, day, hour, userFolder, caseFolder);
             report.RelativeDirectory = relative;
-            report.SuggestedClipBaseName = SafeSegment(report.UserId, 40, "UNKNOWN") +
+            string clipDescription = string.IsNullOrWhiteSpace(report.Note) ? report.Reason : report.Note;
+            report.SuggestedClipBaseName = SafeSegment(visibleId, 40, "UNKNOWN") +
                 "_" + local.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture) +
-                "_" + SafeSegment(string.IsNullOrWhiteSpace(report.Note) ? report.Reason : report.Note,
-                    44, "evidence");
+                "_" + SafeSegment(StreamerPrivacy.SafeText(clipDescription)
+                    .Replace('*', '_'), 44, "evidence");
 
             // Each explicit report gets a unique directory. No overwrite
             // when the same user is reported repeatedly within an hour.
