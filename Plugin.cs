@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace FuckAllCheatersMenu
 {
-    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.8.31")]
+    [BepInPlugin("com.nexa.fuckallcheatersmenu", "FuckAllCheatersMenu", "0.8.32")]
     public sealed class Plugin : BaseUnityPlugin
     {
         private WristMenu? _menu;
@@ -19,6 +19,7 @@ namespace FuckAllCheatersMenu
         private SafetyEvidence? _safety;
         private VrSafetyNotifications? _alerts;
         private PlayerNameplates? _nameplates;
+        private StaffCosmeticObserver? _staffCosmetics;
         private PlayerTargeting? _playerTargeting;
         private LocalUserReports? _localUserReports;
         private RecentRooms? _recentRooms;
@@ -71,6 +72,9 @@ namespace FuckAllCheatersMenu
             _nameplates = new PlayerNameplates(_reportMonitor, _localUserReports);
             _modules.AddModule(_reportMonitor);
             _modules.AddModule(_nameplates);
+            _staffCosmetics = new StaffCosmeticObserver(Config, _alerts,
+                message => Logger.LogInfo(message));
+            _modules.AddModule(_staffCosmetics);
             _playerTargeting = new PlayerTargeting(_settings);
             _playerTargeting.OnProfileSelected = player => _menu?.OpenProfile(player);
             _playerTargeting.OnReportSelected = player => _menu?.OpenReportDraft(player);
@@ -102,7 +106,7 @@ namespace FuckAllCheatersMenu
                 _watchdog = new HangWatchdog(Path.Combine(Paths.BepInExRootPath, "FACM-Hang.log"),
                     message => Logger.LogInfo(message));
             }
-            Logger.LogInfo("FACM 0.8.31 targeted malformed-signal flood quarantine " +
+            Logger.LogInfo("FACM 0.8.32 targeted malformed-signal flood quarantine " +
                 (signalQuarantine ? "ON" : "OFF") +
                 "; automatic incident files " + (saveEvidence.Value ? "ON" : "OFF") +
                 "; OBS replay integration available.");
@@ -141,6 +145,8 @@ namespace FuckAllCheatersMenu
             _playerTargeting?.Dispose();
             _playerTargeting = null;
             _nameplates?.Dispose();
+            _staffCosmetics?.Dispose();
+            _staffCosmetics = null;
             _recentRooms?.Dispose();
             _recentRooms = null;
             _reportMonitor?.Dispose();
