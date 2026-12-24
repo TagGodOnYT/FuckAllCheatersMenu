@@ -45,6 +45,7 @@ namespace FuckAllCheatersMenu
             }
 
             _rawLabel = value;
+            _privacyRevision = -1;
             RefreshPrivacy();
         }
 
