@@ -13,6 +13,7 @@ namespace FuckAllCheatersMenu
         private const int VisibleCards = 3;
         private const float CardLifetime = 6.2f;
         private float _forceShowUntil;
+        private int _privacyRevision = -1;
         // Camera-local meters. Keep alerts at a comfortable focal distance,
         // in the center-left reading area instead of the lower-left periphery.
         private static readonly Vector3 HudOffset = new Vector3(-0.25f, 0.015f, 1.20f);
@@ -64,8 +65,8 @@ namespace FuckAllCheatersMenu
 
             internal void Begin(string title, string detail, bool danger)
             {
-                Title.text = title;
-                Detail.text = detail;
+                Title.text = StreamerPrivacy.SafeText(title);
+                Detail.text = StreamerPrivacy.SafeText(detail);
                 Accent.color = danger ? new Color32(255, 68, 86, 255) :
                     new Color32(116, 202, 247, 255);
                 Age = 0f;
@@ -104,7 +105,9 @@ namespace FuckAllCheatersMenu
                 return;
             }
 
-            _waiting.Enqueue(new Notice(Truncate(title, 46), Truncate(detail, 105), danger));
+            _waiting.Enqueue(new Notice(
+                StreamerPrivacy.SafeText(Truncate(title, 46)),
+                StreamerPrivacy.SafeText(Truncate(detail, 105)), danger));
         }
 
         // Report clip completion is an explicit user-requested action.
@@ -123,6 +126,23 @@ namespace FuckAllCheatersMenu
 
         public void Tick(float dt, bool enabled)
         {
+            // Scrub notices already displayed before Streamer Mode was toggled.
+            if (_privacyRevision != StreamerPrivacy.Revision)
+            {
+                _privacyRevision = StreamerPrivacy.Revision;
+                if (StreamerPrivacy.Enabled)
+                {
+                    foreach (Card card in _cards)
+                    {
+                        if (card != null && card.Active)
+                        {
+                            card.Title.text = StreamerPrivacy.SafeText(card.Title.text);
+                            card.Detail.text = StreamerPrivacy.SafeText(card.Detail.text);
+                        }
+                    }
+                }
+            }
+
             if (!enabled && Time.unscaledTime >= _forceShowUntil)
             {
                 if (_root != null)
