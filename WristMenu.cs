@@ -256,7 +256,6 @@ namespace FuckAllCheatersMenu
                         button.RefreshPrivacy();
                     }
                 }
-                }
 
                 // Also update the persistent STREAMER ON page indicator.
                 RefreshPage();
