@@ -45,12 +45,12 @@ namespace FuckAllCheatersMenu
 
         internal static string UserId(string? userId)
         {
-            return Enabled ? "[HIDDEN ID]" : userId ?? string.Empty;
+            return Enabled ? "[HIDDEN]" : userId ?? string.Empty;
         }
 
         internal static string RoomCode(string? roomCode)
         {
-            return Enabled ? "[PRIVATE ROOM]" : roomCode ?? string.Empty;
+            return Enabled ? "[PRIVATE]" : roomCode ?? string.Empty;
         }
 
         internal static string SafeText(string? text)
@@ -65,10 +65,10 @@ namespace FuckAllCheatersMenu
                 return text;
             }
 
-            string safe = LabeledIds.Replace(text, "$1: [HIDDEN ID]");
-            safe = HexIds.Replace(safe, "[HIDDEN ID]");
-            safe = LabeledRooms.Replace(safe, "$1: [PRIVATE ROOM]");
-            return InlineRooms.Replace(safe, "$1[PRIVATE ROOM]");
+            string safe = LabeledIds.Replace(text, "$1: [HIDDEN]");
+            safe = HexIds.Replace(safe, "[HIDDEN]");
+            safe = LabeledRooms.Replace(safe, "$1: [PRIVATE]");
+            return InlineRooms.Replace(safe, "$1[PRIVATE]");
         }
     }
 }
