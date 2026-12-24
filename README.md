@@ -13,6 +13,33 @@ the local OBS password in `[OBS]` or `FACM_OBS_PASSWORD`, and use
 and caveats: [Reporting and OBS setup](docs/REPORTING.md#obs-replay-setup).
 This path still needs a real OBS + Gorilla Tag runtime test.
 
+## Streamer Mode (v0.8.31, source pending build/VR verification)
+
+Turn on **FACM > Settings > Streamer Mode** before starting OBS Replay
+Buffer or a live stream. The persistent setting is also
+`[Privacy] StreamerMode = true` in
+`BepInEx/config/com.nexa.fuckallcheatersmenu.cfg`.
+
+Streamer Mode masks persistent player IDs as `[HIDDEN]` and room codes as
+`[PRIVATE]` in FACM's visible Player Inspector, live review/details, Profile
+Gun status, recent-room list, quick-join status, nameplates and VR safety
+notifications. It also filters ID-shaped strings in text such as review
+notes, and scrubs already-visible FACM panels when enabled. The mode never
+changes actual network IDs or the private `Reports/` case data, OBS case
+files, saved report index, or anti-cheat attribution.
+
+**Scope:** This only hides FACM-generated screen text. It does **not**
+redact the vanilla Gorilla Tag room computer/UI, other mods, Discord,
+Windows Explorer, OBS's own controls, live chat, game audio or BepInEx
+console/log files. Avoid capturing those windows or manually showing your
+private evidence folders on stream. If a player ID was visible before
+enabling the toggle, any footage already held in OBS Replay Buffer may
+still contain it; clear/restart the buffer before recording or streaming.
+
+The masking logic does not guarantee that arbitrary IDs in unusual formats
+or strings embedded in third-party interfaces are hidden. Verify your OBS
+preview before going live; never treat a privacy toggle as ban immunity.
+
 ## Development transparency
 
 **FACM is an AI-assisted development project.** It is directed and maintained by **Nexa (TagGodOnYT)**, a developer who is capable of designing and implementing these systems independently. AI tools, including ChatGPT, are used primarily to **save time and accelerate development**, including code drafting and refinement, research, debugging, and documentation. Using AI is a workflow choice, **not an indication of a lack of programming skill or technical understanding**.
