@@ -248,12 +248,12 @@ namespace FuckAllCheatersMenu
                     _keyboardPreview.text = StreamerPrivacy.SafeText(_keyboardPreview.text);
                     foreach (PhysicalButton button in _buttons)
                     {
-                        button.SetLabel(button.Label.text);
+                        button.RefreshPrivacy();
                     }
 
                     foreach (PhysicalButton button in _keyboardButtons)
                     {
-                        button.SetLabel(button.Label.text);
+                        button.RefreshPrivacy();
                     }
                 }
                 else
