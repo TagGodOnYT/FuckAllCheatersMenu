@@ -6,5 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Modules/ArcadeSnapshotBudget.cs" Link="ArcadeSnapshotBudget.cs" />
+    <Compile Include="../Core/StreamerPrivacy.cs" Link="StreamerPrivacy.cs" />
   </ItemGroup>
 </Project>
