@@ -3,16 +3,16 @@ using System.Text.RegularExpressions;
 
 namespace FuckAllCheatersMenu
 {
-    // Screen-only redaction. Evidence archives, report IDs, and network identity
-    // comparisons must always continue to use the unmodified source values.
+    // Visual-only identifier redaction. A full user ID must never be shown by
+    // FACM UI, even when Streamer Mode is OFF. Do not use these shortened
+    // values for identity comparisons or evidence/JSON/TXT persistence.
     internal static class StreamerPrivacy
     {
         private static bool _enabled;
         private static int _revision;
 
-        // Gorilla Tag/PlayFab IDs are commonly 16-character hex values.
-        // Also cover longer hex identifiers and explicitly labeled IDs
-        // without assuming that every provider uses the same ID format.
+        // Normal Gorilla Tag/PlayFab IDs are typically sixteen hexadecimal
+        // digits. Also catch longer IDs, hashes, and hex strings inside paths.
         private static readonly Regex HexIds = new Regex(
             @"(?<![A-Za-z0-9])[A-Fa-f0-9]{12,40}(?![A-Za-z0-9])",
             RegexOptions.CultureInvariant);
@@ -43,9 +43,35 @@ namespace FuckAllCheatersMenu
 
         internal static int Revision => _revision;
 
+        // Explicitly labeled player IDs always get shortened. This is
+        // independent of Streamer Mode so accidental toggles cannot leak IDs.
         internal static string UserId(string? userId)
         {
-            return Enabled ? "[HIDDEN]" : userId ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(userId))
+            {
+                return "[HIDDEN]";
+            }
+
+            string id = userId.Trim();
+            if (id == "[HIDDEN]" || IsAlreadyMasked(id))
+            {
+                return id;
+            }
+
+            // Do not display a short identifier in full.
+            if (id.Length < 8)
+            {
+                return "[HIDDEN]";
+            }
+
+            return id.Substring(0, 2) + "******" + id.Substring(id.Length - 2);
+        }
+
+        private static bool IsAlreadyMasked(string id)
+        {
+            // Preserve our own format across repeated HUD updates.
+            return id.Length == 10 &&
+                id.Substring(2, 6) == "******";
         }
 
         internal static string RoomCode(string? roomCode)
@@ -60,15 +86,20 @@ namespace FuckAllCheatersMenu
                 return string.Empty;
             }
 
-            if (!Enabled)
+            // Unconditional ID protection. Nameplates, status strings and
+            // OBS clip completion notices must never expose a raw PlayFab ID.
+            string safe = LabeledIds.Replace(text, match =>
+                match.Groups[1].Value + ": " + UserId(match.Groups[2].Value));
+            safe = HexIds.Replace(safe, match => UserId(match.Value));
+
+            // Streamer Mode additionally hides room codes.
+            if (Enabled)
             {
-                return text;
+                safe = LabeledRooms.Replace(safe, "$1: [PRIVATE]");
+                safe = InlineRooms.Replace(safe, "$1[PRIVATE]");
             }
 
-            string safe = LabeledIds.Replace(text, "$1: [HIDDEN]");
-            safe = HexIds.Replace(safe, "[HIDDEN]");
-            safe = LabeledRooms.Replace(safe, "$1: [PRIVATE]");
-            return InlineRooms.Replace(safe, "$1[PRIVATE]");
+            return safe;
         }
     }
 }
