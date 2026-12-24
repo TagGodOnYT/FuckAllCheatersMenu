@@ -145,19 +145,14 @@ namespace FuckAllCheatersMenu.Modules
                 }
 
                 _announcedByActor[actorNumber] = announced | flags;
-                // Use category only: NOT the name, PlayFab ID, actor number,
-                // room code, account identifiers, or full cosmetics payload.
-                if ((newFlags & StaffCosmeticClassifier.AdminBadge) != 0)
+                // Screen notification is intentionally anonymous even when
+                // Streamer Mode is disabled. Do not reveal the player, actor,
+                // ID, room, exact cosmetic or network account in HUD or logs.
+                // This observation NEVER creates a case, review, report,
+                // or automatic OBS capture.
+                if (announced == StaffCosmeticClassifier.None)
                 {
-                    Notify("Administrator Badge", "Staff-associated cosmetic observed; unverified.");
-                }
-                if ((newFlags & StaffCosmeticClassifier.Stick) != 0)
-                {
-                    Notify("Mod Stick", "Stick holder observed; staff status unverified.");
-                }
-                if ((newFlags & StaffCosmeticClassifier.ForestGuide) != 0)
-                {
-                    Notify("Forest Guide / Twig", "Guide marker observed; not proof of current staff.");
+                    NotifyAnonymous();
                 }
             }
         }
@@ -188,12 +183,15 @@ namespace FuckAllCheatersMenu.Modules
             }
         }
 
-        private void Notify(string cosmetic, string detail)
+        private void NotifyAnonymous()
         {
-            // Explicitly enabled alert independent of passive Safety notifications.
-            _hud.ShowCritical("Staff cosmetic: " + cosmetic, detail, false);
-            _log("Staff cosmetic indicator observed: " + cosmetic +
-                " (unverified; no identifiers collected in this observer).");
+            // Cosmetic appearance is only an indicator and may be spoofed.
+            // No user ID, nickname, actor number, room code, or cosmetic name.
+            // This is informational; we do not enqueue any incident review.
+            _hud.ShowCritical("Possible staff joined",
+                "Staff-associated cosmetic observed (unverified).", false);
+            _log("Possible staff-associated cosmetic observed (unverified); " +
+                "anonymous notice only; no incident opened.");
         }
 
         public void Dispose()
