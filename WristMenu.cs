@@ -256,10 +256,10 @@ namespace FuckAllCheatersMenu
                         button.RefreshPrivacy();
                     }
                 }
-                else
-                {
-                    RefreshPage();
                 }
+
+                // Also update the persistent STREAMER ON page indicator.
+                RefreshPage();
             }
 
             bool rightHandMenu = _settings.RightHandMenu;
@@ -719,8 +719,11 @@ namespace FuckAllCheatersMenu
         {
             var entries = Entries;
             _page = Mathf.Clamp(_page, 0, PageCount - 1);
-            _pageLabel.text = StreamerPrivacy.SafeText(
-                $"{(_specialEntries != null ? _specialName : _category?.Name ?? "HOME").ToUpperInvariant()}    {_page + 1} / {PageCount}");
+            string pageHeading = (_specialEntries != null
+                ? _specialName : _category?.Name ?? "HOME").ToUpperInvariant();
+            _pageLabel.text = StreamerPrivacy.Enabled
+                ? "STREAMER ON  |  " + pageHeading + "  " + (_page + 1) + "/" + PageCount
+                : pageHeading + "    " + (_page + 1) + " / " + PageCount;
 
             for (int i = 0; i < PageSize; i++)
             {
