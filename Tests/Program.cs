@@ -81,6 +81,11 @@ internal static class Program
             StreamerPrivacy.UserId("1C3464ADE74B69E4"));
         CheckText("short ID is fully hidden", "[HIDDEN]",
             StreamerPrivacy.UserId("A6"));
+        CheckText("masked identifier is stable for repeated rendering", "1C******E4",
+            StreamerPrivacy.SafeText("ID: " +
+                StreamerPrivacy.UserId("1C3464ADE74B69E4")).Substring(4));
+        CheckText("future folder/clip prefix cannot contain a full ID", "1C______E4",
+            StreamerPrivacy.UserId("1C3464ADE74B69E4").Replace('*', '_'));
         CheckText("room remains visible when streamer mode OFF", "Room: HWY5",
             StreamerPrivacy.SafeText("Room: HWY5"));
         StreamerPrivacy.Enabled = true;
