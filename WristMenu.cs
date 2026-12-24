@@ -97,6 +97,7 @@ namespace FuckAllCheatersMenu
         private int _page;
         private int PageCount => Math.Max(1, (Entries.Count + PageSize - 1) / PageSize);
         private bool _open;
+        private int _privacyRevision = -1;
         private bool _latchedOpen;
         private bool _suppressHoldUntilRelease;
         private readonly MenuOpenInput _openInput;
@@ -235,6 +236,32 @@ namespace FuckAllCheatersMenu
 
         public void Tick()
         {
+            // A mode change also scrubs frozen inspector/review snapshots.
+            if (_privacyRevision != StreamerPrivacy.Revision)
+            {
+                _privacyRevision = StreamerPrivacy.Revision;
+                if (StreamerPrivacy.Enabled)
+                {
+                    _sideText.text = StreamerPrivacy.SafeText(_sideText.text);
+                    _status.text = StreamerPrivacy.SafeText(_status.text);
+                    _pageLabel.text = StreamerPrivacy.SafeText(_pageLabel.text);
+                    _keyboardPreview.text = StreamerPrivacy.SafeText(_keyboardPreview.text);
+                    foreach (PhysicalButton button in _buttons)
+                    {
+                        button.SetLabel(button.Label.text);
+                    }
+
+                    foreach (PhysicalButton button in _keyboardButtons)
+                    {
+                        button.SetLabel(button.Label.text);
+                    }
+                }
+                else
+                {
+                    RefreshPage();
+                }
+            }
+
             bool rightHandMenu = _settings.RightHandMenu;
             var pointerController = InputDevices.GetDeviceAtXRNode(rightHandMenu ? XRNode.LeftHand : XRNode.RightHand);
 
@@ -355,6 +382,7 @@ namespace FuckAllCheatersMenu
                     Clip(_reviewCase.Player + " | " + _reviewCase.Kind, 31) :
                 _diagnostics.ShowFps && _diagnostics.Fps > 0f
                     ? $"FPS: {_diagnostics.Fps:F0}" : _modules.Status;
+            status = StreamerPrivacy.SafeText(status);
             if (_status.text != status)
             {
                 _status.text = status;
@@ -691,7 +719,8 @@ namespace FuckAllCheatersMenu
         {
             var entries = Entries;
             _page = Mathf.Clamp(_page, 0, PageCount - 1);
-            _pageLabel.text = $"{(_specialEntries != null ? _specialName : _category?.Name ?? "HOME").ToUpperInvariant()}    {_page + 1} / {PageCount}";
+            _pageLabel.text = StreamerPrivacy.SafeText(
+                $"{(_specialEntries != null ? _specialName : _category?.Name ?? "HOME").ToUpperInvariant()}    {_page + 1} / {PageCount}");
 
             for (int i = 0; i < PageSize; i++)
             {
@@ -845,8 +874,8 @@ namespace FuckAllCheatersMenu
                 "------------------------\n" +
                 "IDENTITY\n" +
                 Clip(name, 31) + "\n" +
-                "ID: " + selected.UserId + "\n" +
-                "Room: " + PhotonNetwork.CurrentRoom.Name +
+                "ID: " + StreamerPrivacy.UserId(selected.UserId) + "\n" +
+                "Room: " + StreamerPrivacy.RoomCode(PhotonNetwork.CurrentRoom.Name) +
                     "   Actor: " + rig.Creator.ActorNumber + "\n\n" +
                 "LIVE METRICS\n" +
                 "Players: " + PhotonNetwork.CurrentRoom.PlayerCount +
@@ -860,9 +889,10 @@ namespace FuckAllCheatersMenu
                 "Observed calls, not proof.";
 
             // Do not dirty Unity's text layout when nothing changed.
-            if (_sideText.text != info)
+            string displayInfo = StreamerPrivacy.SafeText(info);
+            if (_sideText.text != displayInfo)
             {
-                _sideText.text = info;
+                _sideText.text = displayInfo;
             }
         }
 
@@ -915,7 +945,7 @@ namespace FuckAllCheatersMenu
             _sideText.fontSize = 14;
             _sideText.resizeTextForBestFit = true;
             _sideText.lineSpacing = 1f;
-            _sideText.text = info;
+            _sideText.text = StreamerPrivacy.SafeText(info);
             _sidePanel.SetActive(true);
             _sideText.gameObject.SetActive(true);
             _buttons[PageSize + 3].Bind(new MenuEntry("X", HideSidePanel));
@@ -947,7 +977,8 @@ namespace FuckAllCheatersMenu
                     int? live = _recentRooms.CurrentPlayerCount(item.Code);
                     string countLabel = live.HasValue
                         ? live.Value + " LIVE" : item.LastKnownPlayers + " last";
-                    entries.Add(new MenuEntry(Clip(item.Code, 15) + " [" + countLabel + "]",
+                    entries.Add(new MenuEntry(Clip(StreamerPrivacy.RoomCode(item.Code), 15) +
+                        " [" + countLabel + "]",
                         () => OpenRecentRoomDetails(item)));
                 }
             }
@@ -958,14 +989,15 @@ namespace FuckAllCheatersMenu
         private void OpenRecentRoomDetails(RecentRooms.Entry item)
         {
             int? live = _recentRooms.CurrentPlayerCount(item.Code);
-            ShowSidePanel("RECENT ROOM\n\nCode: " + item.Code +
+            ShowSidePanel("RECENT ROOM\n\nCode: " + StreamerPrivacy.RoomCode(item.Code) +
                 "\nPlayers: " + (live.HasValue ? live.Value + " live" :
                     item.LastKnownPlayers + " last observed") +
                 "\nLast visited UTC: " + item.LastVisitUtc.ToString("u") +
                 "\n\nPopulation is not checked remotely.");
             OpenSpecial("ROOM DETAILS", new List<MenuEntry>
             {
-                new MenuEntry("Room Code", () => _modules.Status = item.Code),
+                new MenuEntry("Room Code", () => _modules.Status =
+                    StreamerPrivacy.RoomCode(item.Code)),
                 new MenuEntry("Quick Join (No Create)", () =>
                 {
                     if (_recentRooms.QuickJoin(item.Code))
@@ -1039,9 +1071,9 @@ namespace FuckAllCheatersMenu
             ShowSidePanel(last.Length > 0
                 ? last.Replace("[LIVE]", "[LAST SEEN]")
                 : "REVIEW #" + item.Number + " [LAST SEEN]\n" +
-                    "ID: " + item.UserId + "\n" +
+                    "ID: " + StreamerPrivacy.UserId(item.UserId) + "\n" +
                     "Player: " + item.Player + "\n" +
-                    "Room: " + item.RoomCode + "\n\n" +
+                    "Room: " + StreamerPrivacy.RoomCode(item.RoomCode) + "\n\n" +
                     "CASE\n" + Clip(item.Kind, 30) + "\n" +
                     Clip(item.Reason, 115) + "\n\n" +
                     "NOTE: " + note);
@@ -1140,8 +1172,9 @@ namespace FuckAllCheatersMenu
                 "------------------------\n" +
                 "IDENTITY\n" +
                 Clip(AntiCheatMonitor.Clean(target.NickName ?? item.Player, 32), 31) + "\n" +
-                "ID: " + item.UserId + "\n" +
-                "Room: " + item.RoomCode + "   Actor: " + target.ActorNumber + "\n\n" +
+                "ID: " + StreamerPrivacy.UserId(item.UserId) + "\n" +
+                "Room: " + StreamerPrivacy.RoomCode(item.RoomCode) +
+                    "   Actor: " + target.ActorNumber + "\n\n" +
                 "LIVE METRICS\n" +
                 "Players: " + PhotonNetwork.CurrentRoom.PlayerCount + "   Range: " +
                 (distance < 0f ? "N/A" : distance.ToString("F1") + "m") + "\n" +
@@ -1157,9 +1190,10 @@ namespace FuckAllCheatersMenu
                 "\nLocal report: " + (_localReports.IsReported(item.UserId) ? "YES" : "NO");
 
             _reviewLastLiveText = info;
-            if (_sideText.text != info)
+            string displayInfo = StreamerPrivacy.SafeText(info);
+            if (_sideText.text != displayInfo)
             {
-                _sideText.text = info;
+                _sideText.text = displayInfo;
             }
         }
 
@@ -1388,11 +1422,11 @@ namespace FuckAllCheatersMenu
             }
 
             _keyboardCounter.text = _reviewNote.Length + " / " + ReviewNoteLimit;
-            _keyboardPreview.text = _reviewNote.Length == 0
+            _keyboardPreview.text = StreamerPrivacy.SafeText(_reviewNote.Length == 0
                 ? "(Empty note)\nTap a preset or type a custom note."
-                : _reviewNote;
-            _sideText.text = "REVIEW NOTE\n\n" +
-                (_reviewNote.Length == 0 ? "(empty)" : _reviewNote);
+                : _reviewNote);
+            _sideText.text = StreamerPrivacy.SafeText("REVIEW NOTE\n\n" +
+                (_reviewNote.Length == 0 ? "(empty)" : _reviewNote));
             _keyboardClearKey.SetLabel("DEL / HOLD");
         }
 
