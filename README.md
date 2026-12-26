@@ -1,122 +1,134 @@
-# FACM (FuckAllCheatersMenu)
+# FACM | FuckAllCheatersMenu
 
-A **Gorilla Tag player-inspection, anti-crash and local evidence tool**. FACM is intended to help identify and document suspicious behavior, not grant gameplay advantages or punish players.
+**A client-side Gorilla Tag anti-crash, player-inspection and evidence utility.**
 
-> **Important:** All flags are local observations for review. **Report Locally** writes a local decision and mark; it does **not** send an official Gorilla Tag report. Development checkpoints may be source-only and require in-game verification.
+FACM (pronounced *“FACK 'EM”*) helps document suspicious activity and organize evidence for **human review**. Its purpose is to make investigating disruptive players easier, **not** to punish them, run a server-side anti-cheat, or automate official reports.
 
-**OBS replay clips (v0.8.29 source):** FACM can request OBS Studio's existing
-Replay Buffer on **Report Locally** and **Confirm Detection**, then copy the
-completed video into the matching `Reports/` case folder and update the
-JSON index. Enable OBS's WebSocket server and Replay Buffer first, configure
-the local OBS password in `[OBS]` or `FACM_OBS_PASSWORD`, and use
-**Diagnostics > Check OBS Replay** to verify the connection. Full instructions
-and caveats: [Reporting and OBS setup](docs/REPORTING.md#obs-replay-setup).
-This path still needs a real OBS + Gorilla Tag runtime test.
+**Current source version: `v0.8.34`** · BepInEx / Gorilla Tag PCVR · Maintained by **Nexa (TagGodOnYT)**
 
-## Streamer Mode and always-on player ID masking (v0.8.33, source pending build/VR verification)
+> [!WARNING]
+> **Using mods can put your Gorilla Tag account at risk, even when your intention is to catch cheaters.** FACM has no official approval or ban exemption from Another Axiom. Its detections are observations, not proof. Some earlier builds have been tested in live VR, but the current v0.8.34 source still requires a fresh build and in-game regression test.
 
-Turn on **FACM > Settings > Streamer Mode** before starting OBS Replay
-Buffer or a live stream. The persistent setting is also
-`[Privacy] StreamerMode = true` in
-`BepInEx/config/com.nexa.fuckallcheatersmenu.cfg`.
+## What FACM does
 
-**Player ID privacy is ALWAYS ON (v0.8.33).** FACM's screen UI
-shortens persistent player IDs to `AB******56` (first and last two
-characters only), even with Streamer Mode turned OFF. This covers player
-inspector, reports/review text, gun selection status, notifications,
-nameplates, note previews, and OBS clip filenames shown in FACM. Short
-unrecognizable IDs are hidden entirely. Streamer Mode **additionally**
-masks room codes as `[PRIVATE]`. It never changes actual network IDs,
-the user ID stored in the private `Info.txt`, `Info.json`, `Index.json`,
-or anti-cheat attribution.
+| Area | Current behavior |
+| --- | --- |
+| **Anti-crash** | Local guards for malformed network events, selected RPC failures and excessive error loops. The malformed-signal flood guard can temporarily quarantine one sender/event-code pair after repeated exceptions. |
+| **Player Inspector** | Live player metrics, nearby rig information, observed anti-cheat counts, and a frozen `PLAYER LEFT` snapshot when someone disconnects. |
+| **Profile / Report Guns** | Local finger/hand-directed player selection. Profile opens the inspector; Report Gun creates a review draft. **Neither sends a report to Gorilla Tag.** |
+| **Nameplates and outlines** | Local player overlays, observed AC information, and optional yellow highlighting of players **reported locally**. |
+| **Movement observations** | Samples unusual displacement and sustained horizontal movement with role-sensitive allowances and falling exclusions. Physics, latency and unusual game mechanics can cause false positives. |
+| **Mass Tag observations** | Looks for unusual infection changes and proximity patterns. Room-wide anomalies do **not** authoritatively identify the tagger. |
+| **Anti-cheat call observation** | Tracks certain `MonkeAgent.SendReport` observations, including QuestScore-related reasons. These are **local calls**, not backend verdicts or a guaranteed mod-menu signature. |
+| **Staff-associated cosmetics** | Checks remote rigs for Stick, Admin Badge and Forest Guide/Twig markers. **AA badge alone is excluded.** Shows an anonymous *possible staff* notice only. |
+| **Disconnect diagnostics** | Records unknown-cause departures and contextual data. Staff timing is correlated only against a separate, locally supplied verified-ID allowlist; an unexpected departure is **not** proof of cheating. |
+| **Incident review and evidence** | QWERTY notes, manual confirmation/dismissal, dated local case folders, JSON/TXT records and OBS Replay Buffer clips. |
+| **Recent rooms** | Visited-room history with a guarded quick-join flow that avoids creating a missing room. |
 
-**Report folder names are masked** as `AB______56` (underscores
-instead of Windows-invalid `*`). **Archived OBS clip filenames retain
-the FULL player ID** as requested for offline evidence submission, e.g.
-`1C3464ADE74B69E4_20261223_133318_reason.mkv`.
-FACM's **OBS CLIP SAVED** notification and wrist-menu status do not show
-the filename, full ID, or any file path: they just report that the clip was
-saved to the private case folder. Old case names are never automatically
-renamed. Avoid showing the actual case directory or filename on stream.
+FACM does **not** automatically ban, kick, crash, report, or punish remote players.
 
-**Recording limitation:** OBS Replay Buffer records the captured
-video unchanged. It does not OCR, blur, or redact full IDs shown by the
-vanilla game, other mods, OBS scene overlays, File Explorer, or any captured
-desktop window. Do not promise anonymity in raw video without checking the
-actual scene/preview. OBS's original saved-replay file uses the user's OBS
-output settings; FACM can only control the separately copied archive filename.
+### Anti-crash safeguards
 
-**Scope:** This only hides FACM-generated screen text. It does **not**
-redact the vanilla Gorilla Tag room computer/UI, other mods, Discord,
-Windows Explorer, OBS's own controls, live chat, game audio or BepInEx
-console/log files. Avoid capturing those windows or manually showing your
-private evidence folders on stream. If a player ID was visible before
-enabling the toggle, any footage already held in OBS Replay Buffer may
-still contain it; clear/restart the buffer before recording or streaming.
+The malformed-signal flood mitigation tracks exceptions by actor and Photon event code. After **8 malformed exceptions in 2 seconds**, it may skip that specific event handler for **3 seconds** before reassessing. Other actors and event codes are unaffected by this targeted guard.
 
-The masking logic does not guarantee that arbitrary IDs in unusual formats
-or strings embedded in third-party interfaces are hidden. Verify your OBS
-preview before going live; never treat a privacy toggle as ban immunity.
+This is a local defensive mitigation, **not an exact packet counter or a verified attribution of malicious intent**. It is configurable through `[Protection] QuarantineMalformedSignalFloods` (default `true`, restart to apply). See [detection and anti-crash details](docs/DETECTION.md).
 
-## Anonymous staff-associated cosmetic notices (v0.8.32, source pending VR QA)
+## How reporting works
 
-FACM can scan remote Gorilla Tag rig cosmetics approximately every 0.8 seconds
-for the Mod Stick (`LBAAK`), Administrator Badge (`LBAAD`) and the
-Forest Guide/Twig-associated marker (`LMAPY`). The Another Axiom (AA)
-badge alone **does not** trigger any notification. Cosmetic data is a
-client-visible observation, not verified staff privileges; cosmetic spoofing
-or historic guide entitlements can cause false positives.
+FACM deliberately separates **detection**, **your own assessment**, and **submission to Gorilla Tag**.
 
-The only alert is **"Possible staff joined"**, with the neutral text
-**"Staff-associated cosmetic observed (unverified)."** It NEVER contains
-a nickname, persistent user ID, actor number, room code, or even the
-specific matching cosmetic. This applies whether Streamer Mode is enabled
-or disabled. Internally, actor numbers are transient deduplication keys
-only. The observer makes **no report case, incident review, OBS capture,
-official report, kick, or room leave**. Existing detection systems continue
-to operate independently. Notifications are emitted once per observed
-player per room, not every frame. This notice can also appear when joining
-a room where such a cosmetic was already present.
+1. **Observe:** A detector or Report Gun can add a local incident-review candidate.
+2. **Review:** Inspect the player, review the observation, add notes, and choose **Confirm Detection**, **Report Locally**, or **Dismiss**.
+3. **Archive:** Explicitly confirmed or locally reported cases are saved under the game's `Reports/` directory. If OBS Replay Buffer is configured, FACM can request a clip and attach it to the case.
+4. **Submit later:** After the gameplay session, the maintainer manually submits suitable cases through **Gorilla Tag's Discord Dyno reporting form**.
 
-Toggle `FACM > Safety > Staff Cosmetic Alerts`, or configure
-`[Safety] StaffCosmeticAlerts = true`.
+**Important status distinctions:**
+
+| Status | Meaning |
+| --- | --- |
+| `reported_locally` | FACM's local assessment and marker. **Not submitted to GTAG.** |
+| `confirmed_by_user` | The user confirmed an observation; it remains a human assessment, not independent proof. |
+| `_REPORTED` folder suffix | A **manual archive naming convention** indicating that a report was actually submitted to GTAG via Dyno. FACM does not infer or send this automatically. |
+| `clipStatus: saved / capture_failed / not_captured` | Whether local OBS evidence was attached; independent of reporting status. |
+
+Dismissed or automatically observed events are not automatically official reports. A local detector flag, a QuestScore-related call, or a departure near a staff arrival **must not be described as a guaranteed cheating verdict**.
+
+More on storage, decision semantics and OBS: [Reporting documentation](docs/REPORTING.md).
+
+## OBS recording and evidence storage
+
+OBS Studio **28+**, its built-in **obs-websocket v5**, and an already-running **Replay Buffer** are required for automatic case clips.
+
+- Enable the OBS WebSocket server in **Tools → WebSocket Server Settings** (typically port `4455`).
+- Configure `[OBS] WebSocketPort`, `ClipOnManualDecision` and the WebSocket password in the FACM BepInEx config, or supply the password through `FACM_OBS_PASSWORD`.
+- Use **FACM → Diagnostics → Check OBS Replay** before a session.
+- A completed copy is placed in the specific case folder without deleting OBS's original recording. Capture and archive/index updates run off the main rendering thread.
+
+The archive contains `Reports/Index.json` and dated per-case directories containing `Info.json`, `Info.txt` and an optional video. Each case gets its own directory to prevent overwrites.
+
+**OBS capture can fail without losing the case metadata.** The UI should only show **OBS CLIP SAVED** after the archive update succeeds. The OBS integration and anti-crash protections have had live-user testing in earlier versions; the latest source changes still need retesting.
+
+## Streaming and identity privacy
+
+**Player ID shortening in FACM's UI is always enabled**, not just in Streamer Mode. A full 16-character example such as `1C3464ADE74B69E4` appears as `1C******E4` in FACM-generated on-screen text.
+
+Enable **FACM → Settings → Streamer Mode** (or `[Privacy] StreamerMode = true`) to also hide room codes as `[PRIVATE]`.
+
+| Surface | Identity handling |
+| --- | --- |
+| FACM player inspector, review screens, gun selection, nameplates and notifications | Player IDs are shortened to the first two and last two characters where recognized. |
+| Staff cosmetic notice | **“Possible staff joined”** only. No nickname, ID, actor number, room code or matching cosmetic, even with Streamer Mode disabled. **No review/case/clip is opened by this detector.** |
+| New report **folder** names | Masked identifier such as `1C______E4` (underscores are Windows-safe). |
+| Archived **OBS clip filename** | **Full player ID retained** for private, offline evidence filing. |
+| FACM **OBS CLIP SAVED / FAILED** notifications | Generic outcome only, **no filename, player ID or private path**. |
+| Private `Info.txt`, `Info.json`, `Index.json` and diagnostic logs | Original identifiers remain available to correlate cases and prepare official reports. |
+
+**Privacy limitation:** FACM only controls its own interface and the names of the files it creates. It **cannot redact pixels in OBS video** or hide identifying information in vanilla Gorilla Tag interfaces, other mods, the desktop, File Explorer, Discord, or OBS's own windows. **Do not show raw case folders, private logs, or evidence filenames on stream.** Clear an older OBS Replay Buffer after enabling privacy features, and inspect the actual OBS preview before going live. This is a risk-reduction feature, not a privacy or ban guarantee.
+
+### Anonymous staff-associated alerts
+
+The optional detector scans available remote rig cosmetics about every **0.8 seconds** for:
+
+- **Mod Stick:** `LBAAK`
+- **Administrator Badge:** `LBAAD`
+- **Forest Guide / Twig-associated marker:** `LMAPY`
+
+The **Another Axiom (AA) badge is not a match**. Cosmetic data can be incomplete, spoofed, or associated with roles that do not convey current moderation privileges, so the notification is intentionally worded **“Possible staff joined.”**
+
+This detector never adds a case, review candidate, OBS clip, official report, or automatic action. It is separate from the explicitly configured verified-ID allowlist used as *context* for departure diagnostics.
+
+Toggle via **Safety → Staff Cosmetic Alerts** or `[Safety] StaffCosmeticAlerts = true`.
+
+## Build and verification
+
+FACM targets Gorilla Tag PCVR with **BepInEx 5** and the game's managed assemblies. It is **not** a standalone application or a Quest-native APK.
+
+1. Install the compatible BepInEx environment for the PCVR Gorilla Tag build.
+2. Open [FuckAllCheatersMenu.csproj](FuckAllCheatersMenu.csproj) in the project directory.
+3. Point `GorillaTagManagedDir` and, if needed, `BepInExCoreDir` to your installed Gorilla Tag and BepInEx assemblies.
+4. Build with `dotnet build -c Release`, install the resulting plugin DLL in `BepInEx/plugins`, and validate the menu, detections, OBS connection and privacy behavior **in-game**.
+
+Focused source-level regression tests live in [Tests/Program.cs](Tests/Program.cs) and [Tests/ArcadeGuardTests.csproj](Tests/ArcadeGuardTests.csproj). They do not replace runtime VR testing. No compatibility or zero-false-positive guarantee is implied.
+
+## Documentation and source
+
+| Topic | Documentation / implementation |
+| --- | --- |
+| Full documentation index | [docs/INDEX.md](docs/INDEX.md) |
+| Roadmap and rollback checkpoints | [docs/ROADMAP.md](docs/ROADMAP.md) |
+| Heuristics, false-positive limits and anti-crash guards | [docs/DETECTION.md](docs/DETECTION.md) |
+| Reporting, reviews, OBS setup and evidence files | [docs/REPORTING.md](docs/REPORTING.md) |
+| Wrist menu, player targeting and keyboard | [docs/VR_UI.md](docs/VR_UI.md) |
+| Recent-room history and quick join | [docs/ROOMS.md](docs/ROOMS.md) |
+| Bootstrap and module registration | [Plugin.cs](Plugin.cs), [Core/ModuleManager.cs](Core/ModuleManager.cs) |
+| Wrist menu and player tools | [WristMenu.cs](WristMenu.cs), [Core/PlayerTargeting.cs](Core/PlayerTargeting.cs) |
+| Streamer privacy and staff cosmetics | [Core/StreamerPrivacy.cs](Core/StreamerPrivacy.cs), [Modules/StaffCosmeticObserver.cs](Modules/StaffCosmeticObserver.cs) |
+| Archiving, OBS capture and anti-crash | [Core/ReportArchive.cs](Core/ReportArchive.cs), [Core/ObsReplayCapture.cs](Core/ObsReplayCapture.cs), [Modules/AntiCrash.cs](Modules/AntiCrash.cs) |
 
 ## Development transparency
 
-**FACM is an AI-assisted development project.** It is directed and maintained by **Nexa (TagGodOnYT)**, a developer who is capable of designing and implementing these systems independently. AI tools, including ChatGPT, are used primarily to **save time and accelerate development**, including code drafting and refinement, research, debugging, and documentation. Using AI is a workflow choice, **not an indication of a lack of programming skill or technical understanding**.
+**FACM is an AI-assisted project directed and maintained by Nexa (TagGodOnYT).** The maintainer makes the architectural, technical and moderation-workflow decisions. AI tools, including ChatGPT, are used to accelerate code drafting, debugging, research and documentation. This is a development workflow choice, **not a claim that the maintainer lacks independent programming ability**.
 
-The maintainer determines the project's goals, architecture, and final development decisions. AI assistance does **not** guarantee that code is correct, secure, compatible with the current game build, or tested in VR. All source changes and detection claims still require review and real-world validation.
+AI assistance does not establish correctness, safety, live game compatibility, or authorized use. Source changes require review, builds and runtime verification.
 
-## Quick access
-
-| What you need | Open |
-| --- | --- |
-| **📚 Complete documentation index** | [docs/INDEX.md](docs/INDEX.md) |
-| **🎯 Current goals and rollback checkpoints** | [docs/ROADMAP.md](docs/ROADMAP.md) |
-| **🛡️ Anti-cheat logic, Tag All and Ghost Mode research** | [docs/DETECTION.md](docs/DETECTION.md) |
-| **📋 Cases, recovery plans, notes and local evidence** | [docs/REPORTING.md](docs/REPORTING.md) |
-| **⌨️ Wrist menu, QWERTY plan, Profile/Report Gun targeting** | [docs/VR_UI.md](docs/VR_UI.md) |
-| **🗺️ Recent rooms and quick join** | [docs/ROOMS.md](docs/ROOMS.md) |
-
-## Jump straight into the code
-
-| Component | Implementation |
-| --- | --- |
-| Entrypoint / plugin bootstrap | [Plugin.cs](Plugin.cs) |
-| Wrist UI, case review & keyboard | [WristMenu.cs](WristMenu.cs) |
-| Profile Gun / Report Gun targeting | [Core/PlayerTargeting.cs](Core/PlayerTargeting.cs) |
-| Movement detection and evidence | [Modules/MovementSpeedPolicy.cs](Modules/MovementSpeedPolicy.cs) · [Modules/SafetyEvidence.cs](Modules/SafetyEvidence.cs) |
-| Local anti-cheat report observer | [Modules/AntiCheatMonitor.cs](Modules/AntiCheatMonitor.cs) |
-| Defensive networking | [Modules/AntiCrash.cs](Modules/AntiCrash.cs) · [Modules/AntiCrashAdditional.cs](Modules/AntiCrashAdditional.cs) |
-| Cases, saved local decisions and file writer | [Core/IncidentReviewQueue.cs](Core/IncidentReviewQueue.cs) · [Core/IncidentFileWriter.cs](Core/IncidentFileWriter.cs) |
-| Local reported-user markers | [Core/LocalUserReports.cs](Core/LocalUserReports.cs) |
-| Recent rooms | [Core/RecentRooms.cs](Core/RecentRooms.cs) |
-| Tests | [Tests/Program.cs](Tests/Program.cs) |
-
-**Working on a specific subsystem?** The [docs index](docs/INDEX.md) links each behavior to its relevant documentation **and C# implementation**.
-
-## Building and testing
-
-The code targets the actual installed Gorilla Tag/BepInEx dependencies configured in [FuckAllCheatersMenu.csproj](FuckAllCheatersMenu.csproj). Build locally on the Windows machine with the proper game assemblies and verify in Oculus PC / SteamVR rather than assuming source commits mean runtime success.
-
-See [third-party attribution](THIRD_PARTY_NOTICES.md) and [Reference Code notes](Reference%20Code/README.md).
+See [third-party notices](THIRD_PARTY_NOTICES.md) and [reference code attribution](Reference%20Code/README.md).
